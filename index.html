@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Ôn Tập Trắc Nghiệm IoT — 240 Câu Hỏi Chuẩn CLO</title>
-  <meta name="description" content="Ứng dụng web luyện thi và ôn tập trắc nghiệm môn Internet of Things (IoT) với đầy đủ 240 câu hỏi từ CLO1.1 đến CLO5.4." />
+  <title>Ôn Tập & Đua Rank IoT — 240 Câu Hỏi Chuẩn CLO</title>
+  <meta name="description" content="Ứng dụng web luyện thi, ôn tập và đua rank trắc nghiệm môn Internet of Things (IoT) với 240 câu hỏi từ CLO1.1 đến CLO5.4." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
@@ -22,8 +22,8 @@
           </svg>
         </div>
         <div>
-          <div class="brand-title">IoT Quiz Master</div>
-          <div class="brand-sub">240 câu hỏi ôn tập chuẩn CLO1 – CLO5</div>
+          <div class="brand-title">IoT Quiz Arena</div>
+          <div class="brand-sub">240 câu CLO • Đua Rank Trực Tuyến</div>
         </div>
       </div>
 
@@ -31,10 +31,16 @@
         <button class="tab-btn active" data-view="home">Tổng quan</button>
         <button class="tab-btn" data-view="practice">Luyện tập</button>
         <button class="tab-btn" data-view="exam">Thi thử</button>
+        <button class="tab-btn tab-rank" data-view="rank">🏆 Đua Rank</button>
         <button class="tab-btn" data-view="bank">Kho 240 câu</button>
       </nav>
 
       <div class="topbar-actions">
+        <button class="user-pill-btn" id="headerUserBtn" title="Tài khoản & Hồ sơ Đua Rank">
+          <span id="headerUserAvatar">👤</span>
+          <span id="headerUserName">Đăng nhập</span>
+          <span class="mini-rank-chip" id="headerUserTier" style="display:none;">clone 1</span>
+        </button>
         <button class="icon-btn" id="themeToggle" title="Đổi giao diện Sáng / Tối" aria-label="Đổi giao diện">
           <span id="themeIcon">🌙</span>
         </button>
@@ -47,13 +53,14 @@
     <section id="view-home" class="view active">
       <div class="hero-card">
         <div class="hero-text">
-          <span class="pill-badge">📚 Ngân hàng đề chuẩn từ file PDF</span>
-          <h1>Ôn Tập Trắc Nghiệm Môn Internet of Things (IoT)</h1>
-          <p>Luyện phản xạ nhanh, thi thử bấm giờ, tự động lưu các câu hay sai và tra cứu toàn bộ 240 câu hỏi theo từng chuẩn đầu ra <strong>CLO1.1 → CLO5.4</strong>.</p>
+          <span class="pill-badge">📚 240 câu chuẩn PDF • ⚔️ Leo Rank Bú Bưởi</span>
+          <h1>Ôn Tập & Đấu Trường Trắc Nghiệm IoT</h1>
+          <p>Luyện phản xạ nhanh toàn bộ <strong>CLO1.1 → CLO5.4</strong>, thi thử chấm điểm thang 10 và rủ bạn bè vào leo 5 bậc rank huyền thoại từ <strong>clone 1</strong> lên <strong>Bú bưởi</strong>!</p>
           <div class="hero-cta">
-            <button class="btn btn-primary btn-lg" id="btnQuickPractice">⚡ Bắt đầu luyện tập ngay</button>
-            <button class="btn btn-secondary btn-lg" id="btnQuickExam">📝 Thi thử 40 câu / 45 phút</button>
-            <button class="btn btn-outline" id="btnPracticeWrong" style="display:none;">🔥 Ôn lại câu làm sai (<span id="wrongCountBtn">0</span>)</button>
+            <button class="btn btn-primary btn-lg" id="btnQuickPractice">⚡ Luyện tập ngay</button>
+            <button class="btn btn-rank btn-lg" id="btnQuickRank">🏆 Vào Đấu Trường Rank</button>
+            <button class="btn btn-secondary btn-lg" id="btnQuickExam">📝 Thi thử 40 câu</button>
+            <button class="btn btn-outline" id="btnPracticeWrong" style="display:none;">🔥 Ôn lại câu sai (<span id="wrongCountBtn">0</span>)</button>
           </div>
         </div>
         <div class="stats-grid">
@@ -176,7 +183,6 @@
 
     <!-- ==================== VIEW 3: MOCK EXAM MODE ==================== -->
     <section id="view-exam" class="view">
-      <!-- Exam Setup -->
       <div id="examSetupBox" class="panel exam-setup">
         <h2>📝 Cấu hình bài Thi Thử Trắc Nghiệm IoT</h2>
         <p class="muted">Hệ thống sẽ bốc ngẫu nhiên câu hỏi, trộn đáp án và tính điểm thang 10 giống thi thật.</p>
@@ -224,7 +230,6 @@
         </div>
       </div>
 
-      <!-- Active Exam Runner -->
       <div id="examRunnerBox" style="display:none;">
         <div class="exam-sticky-bar">
           <div class="exam-timer-pill">
@@ -271,7 +276,6 @@
         </div>
       </div>
 
-      <!-- Exam Result -->
       <div id="examResultBox" style="display:none;">
         <div class="panel result-summary">
           <div class="score-circle" id="examScoreCircle">
@@ -293,7 +297,92 @@
       </div>
     </section>
 
-    <!-- ==================== VIEW 4: QUESTION BANK (240 QUESTIONS) ==================== -->
+    <!-- ==================== VIEW 4: RANKED ARENA & LEADERBOARD ==================== -->
+    <section id="view-rank" class="view">
+      <!-- Lobby (Profile + Tiers + Leaderboard) -->
+      <div id="rankLobbyBox">
+        <div id="rankCloudNotice" class="cloud-banner" style="display:none;">
+          <div>
+            <strong>💡 Đang chạy chế độ lưu cục bộ trên trình duyệt này.</strong>
+            <span>Để mở Bảng Xếp Hạng Online chung cho tất cả bạn bè trên Vercel, vào trang quản trị Vercel của project → mục <strong>Storage</strong> → <strong>Create Database</strong> → chọn <strong>Upstash (Redis)</strong> miễn phí rồi bấm <strong>Connect</strong>!</span>
+          </div>
+        </div>
+
+        <!-- Player Rank Hero Card -->
+        <div class="rank-hero-card" id="rankProfileCard"></div>
+
+        <!-- 5 Rank Tiers Showcase -->
+        <div class="panel tiers-panel">
+          <div class="panel-header" style="margin-bottom:12px;">
+            <div>
+              <h2>🎖️ Hệ thống 5 Bậc Rank Đấu Trường IoT</h2>
+              <p class="muted">Mỗi trận đấu gồm <strong>15 câu tốc độ</strong> (20 giây/câu). Trả lời đúng càng nhanh và giữ chuỗi Combo càng dài sẽ cộng càng nhiều RP. Ở rank cao trả lời sai nhiều sẽ bị trừ RP!</p>
+            </div>
+          </div>
+          <div class="tiers-strip" id="tiersStrip"></div>
+        </div>
+
+        <!-- Leaderboard -->
+        <div class="panel">
+          <div class="panel-header">
+            <div>
+              <h2>🏆 Bảng Xếp Hạng Đua Rank</h2>
+              <p class="muted" id="rankStatusSubtitle">Đang tải bảng xếp hạng...</p>
+            </div>
+            <button class="btn btn-secondary btn-sm" id="btnRefreshLeaderboard">🔄 Cập nhật BXH</button>
+          </div>
+
+          <div id="rankPodium" class="podium-grid"></div>
+          <div id="rankTableWrap" class="rank-table-wrap"></div>
+        </div>
+      </div>
+
+      <!-- Active Ranked Match (15 Speed Questions) -->
+      <div id="rankMatchBox" style="display:none;">
+        <div class="rank-match-hud">
+          <div class="hud-item">
+            <span class="muted">Câu hỏi</span>
+            <strong id="rmProgressText">1 / 15</strong>
+          </div>
+          <div class="hud-item">
+            <span class="muted">⏳ Thời gian câu</span>
+            <strong id="rmTimerText" class="rm-timer">20.0s</strong>
+          </div>
+          <div class="hud-item">
+            <span class="muted">🔥 Chuỗi Combo</span>
+            <strong id="rmStreakText">x0</strong>
+          </div>
+          <div class="hud-item">
+            <span class="muted">⚡ Điểm trận</span>
+            <strong id="rmScoreText">0</strong>
+          </div>
+        </div>
+
+        <div class="rm-timer-bar-track">
+          <div class="rm-timer-bar-fill" id="rmTimerBar" style="width:100%"></div>
+        </div>
+
+        <div class="question-card rank-question-card">
+          <div class="q-meta">
+            <div class="q-badges">
+              <span class="badge badge-clo" id="rmCloBadge">CLO1.1</span>
+              <span class="badge badge-id" id="rmIdBadge">Đấu Rank</span>
+            </div>
+            <button class="btn btn-ghost btn-sm" id="btnQuitRankMatch">Thoát trận</button>
+          </div>
+          <h2 class="q-title" id="rmQuestionText"></h2>
+          <div class="options-list" id="rmOptionsList"></div>
+        </div>
+      </div>
+
+      <!-- Ranked Match Result -->
+      <div id="rankResultBox" style="display:none;">
+        <div class="panel rank-result-card" id="rankResultContent"></div>
+        <div id="rankMatchReview" class="bank-list"></div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 5: QUESTION BANK (240 QUESTIONS) ==================== -->
     <section id="view-bank" class="view">
       <div class="panel bank-controls">
         <div class="search-row">
@@ -321,10 +410,82 @@
     </section>
   </main>
 
+  <!-- ==================== MODAL: AUTH & PROFILE ==================== -->
+  <div class="modal-backdrop" id="authModal" style="display:none;">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="authModalTitle">👤 Tài khoản Đua Rank</h3>
+        <button class="modal-close" id="btnCloseAuthModal" aria-label="Đóng">✕</button>
+      </div>
+
+      <!-- Not logged in: Login / Register -->
+      <div id="authGuestPane">
+        <div class="auth-switch-tabs">
+          <button class="auth-tab-btn active" data-auth-tab="register">Đăng ký nhanh (3 giây)</button>
+          <button class="auth-tab-btn" data-auth-tab="login">Đăng nhập</button>
+        </div>
+
+        <form id="authForm" class="auth-form">
+          <div class="form-group">
+            <label for="authUsername">Tên tài khoản (viết liền, không dấu)</label>
+            <input type="text" id="authUsername" class="search-input" placeholder="VD: quan123, huy_iot..." required minlength="3" maxlength="20" autocomplete="username" />
+          </div>
+
+          <div class="form-group">
+            <label for="authPassword">Mật khẩu ngắn</label>
+            <input type="password" id="authPassword" class="search-input" placeholder="Từ 3 ký tự trở lên" required minlength="3" maxlength="50" autocomplete="current-password" />
+          </div>
+
+          <div id="registerExtraFields">
+            <div class="form-group">
+              <label for="authDisplayName">Tên hiển thị trên Bảng Xếp Hạng (chọn tên tự do)</label>
+              <input type="text" id="authDisplayName" class="search-input" placeholder="VD: Quân Bú Bưởi, Trùm IoT..." maxlength="24" />
+            </div>
+
+            <div class="form-group" style="margin-top:10px;">
+              <label>Chọn Avatar đại diện</label>
+              <div class="avatar-grid" id="registerAvatarGrid"></div>
+            </div>
+          </div>
+
+          <div class="auth-error" id="authErrorMsg" style="display:none;"></div>
+
+          <button type="submit" class="btn btn-rank btn-lg" id="btnAuthSubmit" style="width:100%;">
+            🚀 Tạo tài khoản & Vào đua rank
+          </button>
+        </form>
+      </div>
+
+      <!-- Logged in: Edit Display Name / Avatar / Logout -->
+      <div id="authProfilePane" style="display:none;">
+        <form id="profileForm" class="auth-form">
+          <div class="profile-summary-strip" id="modalProfileSummary"></div>
+
+          <div class="form-group">
+            <label for="editDisplayName">Đổi Tên hiển thị (Nickname trên BXH)</label>
+            <input type="text" id="editDisplayName" class="search-input" required minlength="2" maxlength="24" />
+          </div>
+
+          <div class="form-group">
+            <label>Đổi Avatar đại diện</label>
+            <div class="avatar-grid" id="editAvatarGrid"></div>
+          </div>
+
+          <div class="auth-error" id="profileErrorMsg" style="display:none;"></div>
+
+          <div class="modal-actions-row">
+            <button type="submit" class="btn btn-primary" id="btnSaveProfile">💾 Lưu tên & Avatar</button>
+            <button type="button" class="btn btn-ghost" id="btnLogout">🚪 Đăng xuất</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
   <footer class="footer">
     <div class="container footer-inner">
-      <span>Ôn Tập Môn Internet of Things (IoT) • Trích xuất đầy đủ 240 câu từ đề cương PDF</span>
-      <span>Tiến độ học được lưu tự động trên trình duyệt của bạn</span>
+      <span>IoT Quiz Arena • 240 câu ôn tập chuẩn CLO & Đấu trường leo rank 5 bậc</span>
+      <span>Tiến độ & tài khoản được lưu tự động</span>
     </div>
   </footer>
 
