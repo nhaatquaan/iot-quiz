@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ôn Tập Trắc Nghiệm IoT — 240 Câu Hỏi Chuẩn CLO</title>
+  <meta name="description" content="Ứng dụng web luyện thi và ôn tập trắc nghiệm môn Internet of Things (IoT) với đầy đủ 240 câu hỏi từ CLO1.1 đến CLO5.4." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Header -->
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div class="brand" id="brandHome" title="Về màn hình chính">
+        <div class="brand-logo">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="3"></circle>
+            <path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"></path>
+          </svg>
+        </div>
+        <div>
+          <div class="brand-title">IoT Quiz Master</div>
+          <div class="brand-sub">240 câu hỏi ôn tập chuẩn CLO1 – CLO5</div>
+        </div>
+      </div>
+
+      <nav class="mode-tabs" aria-label="Chế độ học">
+        <button class="tab-btn active" data-view="home">Tổng quan</button>
+        <button class="tab-btn" data-view="practice">Luyện tập</button>
+        <button class="tab-btn" data-view="exam">Thi thử</button>
+        <button class="tab-btn" data-view="bank">Kho 240 câu</button>
+      </nav>
+
+      <div class="topbar-actions">
+        <button class="icon-btn" id="themeToggle" title="Đổi giao diện Sáng / Tối" aria-label="Đổi giao diện">
+          <span id="themeIcon">🌙</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container main-content">
+    <!-- ==================== VIEW 1: HOME / DASHBOARD ==================== -->
+    <section id="view-home" class="view active">
+      <div class="hero-card">
+        <div class="hero-text">
+          <span class="pill-badge">📚 Ngân hàng đề chuẩn từ file PDF</span>
+          <h1>Ôn Tập Trắc Nghiệm Môn Internet of Things (IoT)</h1>
+          <p>Luyện phản xạ nhanh, thi thử bấm giờ, tự động lưu các câu hay sai và tra cứu toàn bộ 240 câu hỏi theo từng chuẩn đầu ra <strong>CLO1.1 → CLO5.4</strong>.</p>
+          <div class="hero-cta">
+            <button class="btn btn-primary btn-lg" id="btnQuickPractice">⚡ Bắt đầu luyện tập ngay</button>
+            <button class="btn btn-secondary btn-lg" id="btnQuickExam">📝 Thi thử 40 câu / 45 phút</button>
+            <button class="btn btn-outline" id="btnPracticeWrong" style="display:none;">🔥 Ôn lại câu làm sai (<span id="wrongCountBtn">0</span>)</button>
+          </div>
+        </div>
+        <div class="stats-grid">
+          <div class="stat-box">
+            <div class="stat-value" id="statDone">0/240</div>
+            <div class="stat-label">Đã trả lời</div>
+          </div>
+          <div class="stat-box stat-success">
+            <div class="stat-value" id="statAccuracy">0%</div>
+            <div class="stat-label">Tỷ lệ chính xác</div>
+          </div>
+          <div class="stat-box stat-danger">
+            <div class="stat-value" id="statWrong">0</div>
+            <div class="stat-label">Câu cần ôn lại</div>
+          </div>
+          <div class="stat-box stat-warning">
+            <div class="stat-value" id="statStarred">0</div>
+            <div class="stat-label">Câu gắn dấu sao ⭐</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Settings & Quick Filters -->
+      <div class="panel">
+        <div class="panel-header">
+          <div>
+            <h2>⚙️ Tùy chỉnh chế độ luyện tập</h2>
+            <p class="muted">Chọn chương muốn học hoặc bật trộn ngẫu nhiên để không học vẹt vị trí đáp án.</p>
+          </div>
+          <button class="btn btn-ghost btn-sm" id="btnResetProgress">🗑️ Xóa lịch sử làm bài</button>
+        </div>
+
+        <div class="settings-row">
+          <label class="toggle-item">
+            <input type="checkbox" id="chkShuffleQuestions" />
+            <span>🔀 Trộn thứ tự câu hỏi</span>
+          </label>
+          <label class="toggle-item">
+            <input type="checkbox" id="chkShuffleOptions" checked />
+            <span>🎲 Trộn vị trí đáp án A/B/C/D</span>
+          </label>
+          <label class="toggle-item">
+            <input type="checkbox" id="chkAutoNext" />
+            <span>⏩ Tự qua câu tiếp khi chọn đúng</span>
+          </label>
+          <label class="toggle-item" title="Câu 212 (trang 57 PDF) tô vàng vào đáp án B (Giá thành rẻ nhất), trong khi kiến thức kỹ thuật đúng của pin Li-SOCl2 là C (Dòng tự xả cực thấp & dải nhiệt rộng).">
+            <input type="checkbox" id="chkPdfStrictKey" />
+            <span>📄 Chấm câu 212 theo vết tô gốc PDF (B) thay vì chuẩn kỹ thuật (C)</span>
+          </label>
+        </div>
+      </div>
+
+      <!-- CLO Chapters Grid -->
+      <div class="section-heading">
+        <h2>📂 Ôn tập theo Chương & Chuẩn đầu ra (CLO)</h2>
+        <div class="filter-pills">
+          <button class="btn btn-sm btn-outline" id="btnPracticeStarred">⭐ Chỉ ôn câu gắn sao</button>
+        </div>
+      </div>
+      <div id="cloGrid" class="clo-grid"></div>
+    </section>
+
+    <!-- ==================== VIEW 2: PRACTICE MODE ==================== -->
+    <section id="view-practice" class="view">
+      <div class="quiz-layout">
+        <div class="quiz-main">
+          <div class="quiz-toolbar">
+            <div class="quiz-filter-group">
+              <select id="practiceFilterSelect" class="select-input" aria-label="Chọn bộ câu hỏi">
+                <option value="ALL">Tất cả 240 câu hỏi</option>
+              </select>
+              <button class="btn btn-sm btn-secondary" id="btnRestartPractice" title="Làm lại bộ đang chọn">🔄 Làm lại bộ này</button>
+            </div>
+            <div class="quiz-progress-text">
+              Câu <strong id="pracCurrentIdx">1</strong> / <span id="pracTotalCount">240</span>
+            </div>
+          </div>
+
+          <div class="progress-track">
+            <div class="progress-fill" id="pracProgressBar" style="width: 0%"></div>
+          </div>
+
+          <div class="question-card" id="practiceCard">
+            <div class="q-meta">
+              <div class="q-badges">
+                <span class="badge badge-clo" id="pracCloBadge">CLO1.1</span>
+                <span class="badge badge-id" id="pracIdBadge">Câu #1</span>
+              </div>
+              <button class="star-btn" id="pracStarBtn" title="Đánh dấu sao câu khó (Phím S)">☆ Lưu câu khó</button>
+            </div>
+
+            <h2 class="q-title" id="pracQuestionText">Đang tải câu hỏi...</h2>
+
+            <div class="options-list" id="pracOptionsList"></div>
+
+            <div class="feedback-box" id="pracFeedback" style="display:none;"></div>
+
+            <div class="q-footer">
+              <button class="btn btn-secondary" id="pracPrevBtn">← Câu trước</button>
+              <div class="kbd-hint">Phím tắt: <kbd>A</kbd><kbd>B</kbd><kbd>C</kbd><kbd>D</kbd> hoặc <kbd>1-4</kbd> • <kbd>←</kbd><kbd>→</kbd> chuyển câu • <kbd>S</kbd> gắn sao</div>
+              <button class="btn btn-primary" id="pracNextBtn">Câu tiếp →</button>
+            </div>
+          </div>
+        </div>
+
+        <aside class="quiz-sidebar">
+          <div class="sidebar-card">
+            <div class="sidebar-header">
+              <h3>Bảng câu hỏi</h3>
+              <span class="mini-legend">
+                <span class="dot dot-ok"></span>Đúng
+                <span class="dot dot-err"></span>Sai
+              </span>
+            </div>
+            <div class="palette-grid" id="pracPalette"></div>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 3: MOCK EXAM MODE ==================== -->
+    <section id="view-exam" class="view">
+      <!-- Exam Setup -->
+      <div id="examSetupBox" class="panel exam-setup">
+        <h2>📝 Cấu hình bài Thi Thử Trắc Nghiệm IoT</h2>
+        <p class="muted">Hệ thống sẽ bốc ngẫu nhiên câu hỏi, trộn đáp án và tính điểm thang 10 giống thi thật.</p>
+
+        <div class="exam-form">
+          <div class="form-group">
+            <label for="examScope">Phạm vi ra đề</label>
+            <select id="examScope" class="select-input">
+              <option value="ALL">Toàn bộ môn học (CLO1 → CLO5 — cân đối các chương)</option>
+              <option value="CLO1">Chương 1 — Tổng quan & Hệ sinh thái IoT (50 câu)</option>
+              <option value="CLO2">Chương 2 — Kiến trúc, Mạng & Giao thức IoT (48 câu)</option>
+              <option value="CLO3">Chương 3 — Lập trình, Nền tảng & Hạ tầng Biên/Cloud (47 câu)</option>
+              <option value="CLO4">Chương 4 — An ninh, Bảo mật & Quy chuẩn IoT (49 câu)</option>
+              <option value="CLO5">Chương 5 — Thiết kế Phần cứng, Firmware & Tối ưu (46 câu)</option>
+            </select>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label for="examCount">Số lượng câu hỏi</label>
+              <select id="examCount" class="select-input">
+                <option value="25">25 câu (Kiểm tra nhanh)</option>
+                <option value="40" selected>40 câu (Đề tiêu chuẩn)</option>
+                <option value="50">50 câu (Đề cuối kỳ)</option>
+                <option value="60">60 câu (Đề nâng cao)</option>
+                <option value="100">100 câu (Tổng ôn)</option>
+                <option value="240">Tất cả câu trong phạm vi</option>
+              </select>
+            </div>
+
+            <div class="form-group">
+              <label for="examTime">Thời gian làm bài</label>
+              <select id="examTime" class="select-input">
+                <option value="20">20 phút</option>
+                <option value="30">30 phút</option>
+                <option value="45" selected>45 phút</option>
+                <option value="60">60 phút</option>
+                <option value="90">90 phút</option>
+                <option value="0">Không giới hạn thời gian</option>
+              </select>
+            </div>
+          </div>
+
+          <button class="btn btn-primary btn-lg" id="btnStartExam">🚀 Bắt đầu làm bài thi</button>
+        </div>
+      </div>
+
+      <!-- Active Exam Runner -->
+      <div id="examRunnerBox" style="display:none;">
+        <div class="exam-sticky-bar">
+          <div class="exam-timer-pill">
+            <span>⏱️ Thời gian:</span>
+            <strong id="examTimerDisplay">45:00</strong>
+          </div>
+          <div class="exam-answered-info">
+            Đã chọn: <strong id="examAnsweredCount">0</strong> / <span id="examTotalCount">40</span> câu
+          </div>
+          <button class="btn btn-primary" id="btnSubmitExam">📤 Nộp bài & Chấm điểm</button>
+        </div>
+
+        <div class="quiz-layout">
+          <div class="quiz-main">
+            <div class="question-card">
+              <div class="q-meta">
+                <div class="q-badges">
+                  <span class="badge badge-clo" id="examCloBadge">CLO1.1</span>
+                  <span class="badge badge-id" id="examIdxBadge">Câu 1 / 40</span>
+                </div>
+                <button class="star-btn" id="examFlagBtn">🚩 Đánh dấu xem lại</button>
+              </div>
+              <h2 class="q-title" id="examQuestionText"></h2>
+              <div class="options-list" id="examOptionsList"></div>
+              <div class="q-footer">
+                <button class="btn btn-secondary" id="examPrevBtn">← Câu trước</button>
+                <button class="btn btn-primary" id="examNextBtn">Câu tiếp →</button>
+              </div>
+            </div>
+          </div>
+
+          <aside class="quiz-sidebar">
+            <div class="sidebar-card">
+              <div class="sidebar-header">
+                <h3>Phiếu trả lời</h3>
+                <span class="mini-legend">
+                  <span class="dot dot-ans"></span>Đã chọn
+                  <span class="dot dot-flag"></span>Xem lại
+                </span>
+              </div>
+              <div class="palette-grid" id="examPalette"></div>
+            </div>
+          </aside>
+        </div>
+      </div>
+
+      <!-- Exam Result -->
+      <div id="examResultBox" style="display:none;">
+        <div class="panel result-summary">
+          <div class="score-circle" id="examScoreCircle">
+            <div class="score-num" id="examScore10">0.0</div>
+            <div class="score-sub">Thang điểm 10</div>
+          </div>
+          <div class="result-details">
+            <h2 id="examResultHeadline">Kết quả bài thi</h2>
+            <p class="muted" id="examResultMeta"></p>
+            <div id="examCloBreakdown" class="clo-breakdown"></div>
+            <div class="result-actions">
+              <button class="btn btn-primary" id="btnNewExam">🔄 Thi đề mới</button>
+              <button class="btn btn-outline" id="btnFilterExamWrong">🔍 Chỉ xem các câu sai / bỏ trống</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="examReviewList" class="bank-list"></div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 4: QUESTION BANK (240 QUESTIONS) ==================== -->
+    <section id="view-bank" class="view">
+      <div class="panel bank-controls">
+        <div class="search-row">
+          <input type="search" id="bankSearchInput" class="search-input" placeholder="🔎 Tìm nhanh câu hỏi hoặc đáp án (VD: MQTT, ESP32, LoRaWAN, QCVN, Sinkhole...)" />
+          <select id="bankCloSelect" class="select-input">
+            <option value="ALL">Tất cả CLO (240 câu)</option>
+          </select>
+          <select id="bankStatusSelect" class="select-input">
+            <option value="ALL">Mọi trạng thái</option>
+            <option value="STARRED">⭐ Đã gắn sao</option>
+            <option value="WRONG">❌ Từng làm sai</option>
+            <option value="UNANSWERED">⚪ Chưa làm</option>
+          </select>
+        </div>
+        <div class="bank-bar-bottom">
+          <span class="muted" id="bankCountInfo">Hiển thị 240 / 240 câu hỏi</span>
+          <label class="toggle-item">
+            <input type="checkbox" id="chkShowBankAnswers" checked />
+            <span>👁️ Hiển thị đáp án đúng để học thuộc nhanh</span>
+          </label>
+        </div>
+      </div>
+
+      <div id="bankListContainer" class="bank-list"></div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <span>Ôn Tập Môn Internet of Things (IoT) • Trích xuất đầy đủ 240 câu từ đề cương PDF</span>
+      <span>Tiến độ học được lưu tự động trên trình duyệt của bạn</span>
+    </div>
+  </footer>
+
+  <script src="questions.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
