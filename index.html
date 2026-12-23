@@ -32,7 +32,8 @@
         <button class="tab-btn" data-view="practice">Luyện tập</button>
         <button class="tab-btn" data-view="exam">Thi thử</button>
         <button class="tab-btn tab-rank" data-view="rank">🏆 Đua Rank</button>
-        <button class="tab-btn" data-view="bank">Kho 240 câu</button>
+        <button class="tab-btn" data-view="bank">Kho câu hỏi</button>
+        <button class="tab-btn tab-admin" id="adminNavTab" data-view="admin" style="display:none;">👑 Triều Đình</button>
       </nav>
 
       <div class="topbar-actions">
@@ -47,6 +48,16 @@
       </div>
     </div>
   </header>
+
+  <!-- Global Broadcast Banner (Loa Phường Toàn Server) -->
+  <div id="globalBroadcastBar" class="broadcast-bar" style="display:none;">
+    <div class="container broadcast-inner">
+      <span class="broadcast-tag" id="globalBroadcastTag">🔥 CHIẾU CHỈ</span>
+      <div class="broadcast-marquee">
+        <span id="globalBroadcastText"></span>
+      </div>
+    </div>
+  </div>
 
   <main class="container main-content">
     <!-- ==================== VIEW 1: HOME / DASHBOARD ==================== -->
@@ -130,7 +141,7 @@
           <div class="quiz-toolbar">
             <div class="quiz-filter-group">
               <select id="practiceFilterSelect" class="select-input" aria-label="Chọn bộ câu hỏi">
-                <option value="ALL">Tất cả 240 câu hỏi</option>
+                <option value="ALL">Tất cả câu hỏi</option>
               </select>
               <button class="btn btn-sm btn-secondary" id="btnRestartPractice" title="Làm lại bộ đang chọn">🔄 Làm lại bộ này</button>
             </div>
@@ -299,7 +310,6 @@
 
     <!-- ==================== VIEW 4: RANKED ARENA & LEADERBOARD ==================== -->
     <section id="view-rank" class="view">
-      <!-- Lobby (Profile + Tiers + Leaderboard) -->
       <div id="rankLobbyBox">
         <div id="rankCloudNotice" class="cloud-banner" style="display:none;">
           <div>
@@ -308,10 +318,8 @@
           </div>
         </div>
 
-        <!-- Player Rank Hero Card -->
         <div class="rank-hero-card" id="rankProfileCard"></div>
 
-        <!-- 5 Rank Tiers Showcase -->
         <div class="panel tiers-panel">
           <div class="panel-header" style="margin-bottom:12px;">
             <div>
@@ -322,7 +330,6 @@
           <div class="tiers-strip" id="tiersStrip"></div>
         </div>
 
-        <!-- Leaderboard -->
         <div class="panel">
           <div class="panel-header">
             <div>
@@ -337,7 +344,6 @@
         </div>
       </div>
 
-      <!-- Active Ranked Match (15 Speed Questions) -->
       <div id="rankMatchBox" style="display:none;">
         <div class="rank-match-hud">
           <div class="hud-item">
@@ -375,20 +381,19 @@
         </div>
       </div>
 
-      <!-- Ranked Match Result -->
       <div id="rankResultBox" style="display:none;">
         <div class="panel rank-result-card" id="rankResultContent"></div>
         <div id="rankMatchReview" class="bank-list"></div>
       </div>
     </section>
 
-    <!-- ==================== VIEW 5: QUESTION BANK (240 QUESTIONS) ==================== -->
+    <!-- ==================== VIEW 5: QUESTION BANK ==================== -->
     <section id="view-bank" class="view">
       <div class="panel bank-controls">
         <div class="search-row">
           <input type="search" id="bankSearchInput" class="search-input" placeholder="🔎 Tìm nhanh câu hỏi hoặc đáp án (VD: MQTT, ESP32, LoRaWAN, QCVN, Sinkhole...)" />
           <select id="bankCloSelect" class="select-input">
-            <option value="ALL">Tất cả CLO (240 câu)</option>
+            <option value="ALL">Tất cả CLO</option>
           </select>
           <select id="bankStatusSelect" class="select-input">
             <option value="ALL">Mọi trạng thái</option>
@@ -408,9 +413,216 @@
 
       <div id="bankListContainer" class="bank-list"></div>
     </section>
+
+    <!-- ==================== VIEW 6: ADMIN PANEL (TRIỀU ĐÌNH ADMIN) ==================== -->
+    <section id="view-admin" class="view">
+      <div class="panel admin-hero">
+        <div class="panel-header" style="margin-bottom:14px;">
+          <div>
+            <span class="pill-badge" style="background:rgba(239,68,68,0.15);color:#ef4444;">👑 QUYỀN LỰC TỐI CAO — TRIỀU ĐÌNH ADMIN</span>
+            <h2>Bảng Điều Khiển & Thao Túng Đấu Trường IoT</h2>
+            <p class="muted">Quản lý tài khoản, phong danh hiệu lầy lội, phát loa phường bóc phốt, giam người chơi vào ngục hoặc cài câu hỏi troll vào Đấu Rank!</p>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button class="btn btn-secondary btn-sm" id="btnAdminRefresh">🔄 Làm mới dữ liệu</button>
+            <button class="btn btn-ghost btn-sm" id="btnAdminLogout">🚪 Đăng xuất Admin</button>
+          </div>
+        </div>
+
+        <div class="admin-stats-row">
+          <div class="stat-box">
+            <div class="stat-value" id="admStatUsers">0</div>
+            <div class="stat-label">Tổng tài khoản</div>
+          </div>
+          <div class="stat-box stat-warning">
+            <div class="stat-value" id="admStatMatches">0</div>
+            <div class="stat-label">Tổng trận đã đấu</div>
+          </div>
+          <div class="stat-box stat-success">
+            <div class="stat-value" id="admStatBuBuoi">0</div>
+            <div class="stat-label">Cao thủ Bú bưởi 🍈</div>
+          </div>
+          <div class="stat-box stat-danger">
+            <div class="stat-value" id="admStatBanned">0</div>
+            <div class="stat-label">Đang bị giam ngục ⛓️</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Admin Sub-navigation -->
+      <div class="admin-subtabs">
+        <button class="adm-subtab active" data-adm-pane="users">👥 Quản Lý Dân Đen & Phong Tước</button>
+        <button class="adm-subtab" data-adm-pane="broadcast">📢 Loa Phường Toàn Server</button>
+        <button class="adm-subtab" data-adm-pane="questions">📝 Sửa Đề & Cài Câu Hỏi Troll</button>
+      </div>
+
+      <!-- ADMIN PANE 1: USERS -->
+      <div id="adm-pane-users" class="adm-pane active">
+        <div class="panel">
+          <div class="panel-header">
+            <input type="search" id="admUserSearch" class="search-input" style="max-width:340px;width:100%;" placeholder="🔎 Tìm người chơi theo tên hoặc @username..." />
+            <button class="btn btn-ghost btn-sm" id="btnAdminResetSeason">☢️ Reset Mùa Giải (Đưa tất cả về 0 RP)</button>
+          </div>
+          <div id="admUsersTableWrap" class="rank-table-wrap"></div>
+        </div>
+      </div>
+
+      <!-- ADMIN PANE 2: LOA PHƯỜNG -->
+      <div id="adm-pane-broadcast" class="adm-pane" style="display:none;">
+        <div class="panel">
+          <h2>📢 Phát Loa Phường Toàn Server</h2>
+          <p class="muted" style="margin-bottom:16px;">Nội dung bạn phát sẽ hiện ngay trên thanh thông báo nổi bật ở đầu trang của tất cả mọi người đang mở web!</p>
+
+          <div class="exam-form" style="max-width:720px;">
+            <div class="form-group">
+              <label for="admBroadcastStyle">Kiểu Loa Phường</label>
+              <select id="admBroadcastStyle" class="select-input">
+                <option value="fire">🔥 Chiếu Chỉ Triều Đình (Đỏ Cam Rực Lửa)</option>
+                <option value="troll">🤡 Loa Phường Bóc Phốt (Tím Hồng Lầy Lội)</option>
+                <option value="info">📢 Thông Báo Học Tập (Xanh Dương)</option>
+              </select>
+            </div>
+
+            <div class="form-group">
+              <label for="admBroadcastText">Nội dung phát sóng (tối đa 220 ký tự)</label>
+              <input type="text" id="admBroadcastText" class="search-input" maxlength="220" placeholder="Nhập thông điệp phát toàn server..." />
+            </div>
+
+            <div>
+              <div class="muted" style="margin-bottom:6px;font-weight:600;">Mẫu câu lầy chọn nhanh 1-click:</div>
+              <div class="sub-clo-chips" id="admBroadcastPresets">
+                <button type="button" class="chip-btn" data-bcast="🚨 Khẩn cấp: Phát hiện có kẻ bấm bừa tụt không phanh về đáy Thung Lũng!">🚨 Bóc phốt tụt hạng</button>
+                <button type="button" class="chip-btn" data-bcast="🍈 Ai leo lên bậc Bú bưởi Top 1 tuần này được phong Thánh sống IoT!">🍈 Treo thưởng Bú bưởi</button>
+                <button type="button" class="chip-btn" data-bcast="👀 Admin đang âm thầm quan sát từng pha chọn đáp án sai của các ngươi...">👀 Admin đang theo dõi</button>
+                <button type="button" class="chip-btn" data-bcast="📚 Nhắc nhẹ: Ôn kỹ chương CLO4 Bảo mật & QCVN 135 kẻo vào phòng thi khóc tiếng Mán!">📚 Nhắc ôn bài</button>
+              </div>
+            </div>
+
+            <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:6px;">
+              <button class="btn btn-rank" id="btnSaveBroadcast">📡 Phát Sóng Ngay</button>
+              <button class="btn btn-ghost" id="btnClearBroadcast">🔇 Tắt Loa Phường</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ADMIN PANE 3: QUESTIONS & TROLL -->
+      <div id="adm-pane-questions" class="adm-pane" style="display:none;">
+        <div class="admin-q-grid">
+          <!-- Add Custom / Troll Question -->
+          <div class="panel">
+            <h2>➕ Cài Câu Hỏi Mới / Câu Hỏi Troll</h2>
+            <p class="muted" style="margin-bottom:14px;">Thêm câu hỏi ôn tập bổ sung hoặc cài câu hỏi troll nội bộ lớp học trộn thẳng vào trận Đấu Rank!</p>
+
+            <form id="admCustomQForm" class="auth-form">
+              <div class="form-row">
+                <div class="form-group">
+                  <label for="admCustomClo">Nhãn hiển thị (VD: TROLL, CLO1.1...)</label>
+                  <input type="text" id="admCustomClo" class="search-input" value="TROLL 🤡" maxlength="14" required />
+                </div>
+                <div class="form-group">
+                  <label for="admCustomGroup">Thuộc Chương</label>
+                  <select id="admCustomGroup" class="select-input">
+                    <option value="CLO1">Chương 1 (CLO1)</option>
+                    <option value="CLO2">Chương 2 (CLO2)</option>
+                    <option value="CLO3">Chương 3 (CLO3)</option>
+                    <option value="CLO4">Chương 4 (CLO4)</option>
+                    <option value="CLO5">Chương 5 (CLO5)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label for="admCustomQText">Nội dung câu hỏi</label>
+                <input type="text" id="admCustomQText" class="search-input" placeholder="VD: Ai là trùm nợ môn nhưng vẫn thích đua rank Bú bưởi?" required />
+              </div>
+
+              <div class="form-group">
+                <label>4 Đáp án A, B, C, D</label>
+                <input type="text" id="admCustomOpt0" class="search-input" placeholder="Đáp án A" required />
+                <input type="text" id="admCustomOpt1" class="search-input" placeholder="Đáp án B" required />
+                <input type="text" id="admCustomOpt2" class="search-input" placeholder="Đáp án C" required />
+                <input type="text" id="admCustomOpt3" class="search-input" placeholder="Đáp án D" required />
+              </div>
+
+              <div class="form-row">
+                <div class="form-group">
+                  <label for="admCustomAns">Đáp án đúng</label>
+                  <select id="admCustomAns" class="select-input">
+                    <option value="0">Đáp án A</option>
+                    <option value="1">Đáp án B</option>
+                    <option value="2">Đáp án C</option>
+                    <option value="3">Đáp án D</option>
+                  </select>
+                </div>
+                <div class="form-group" style="justify-content:flex-end;">
+                  <label class="toggle-item" style="margin-bottom:8px;">
+                    <input type="checkbox" id="admCustomInRank" checked />
+                    <span>🎲 Trộn vào trận Đấu Rank</span>
+                  </label>
+                </div>
+              </div>
+
+              <button type="submit" class="btn btn-primary">➕ Lưu câu hỏi mới lên Server</button>
+            </form>
+
+            <div style="margin-top:20px;">
+              <h3 style="font-size:0.96rem;margin-bottom:10px;">Danh sách câu hỏi đã thêm (<span id="admCustomCount">0</span>)</h3>
+              <div id="admCustomList" class="bank-list"></div>
+            </div>
+          </div>
+
+          <!-- Override Built-in Question 1..240 -->
+          <div class="panel">
+            <h2>✏️ Chỉnh Sửa Câu Hỏi Gốc (#1 → #240)</h2>
+            <p class="muted" style="margin-bottom:14px;">Sửa lỗi chính tả, cập nhật đáp án hoặc ghi chú thêm cho bất kỳ câu nào trong 240 câu gốc.</p>
+
+            <div style="display:flex;gap:8px;margin-bottom:14px;">
+              <input type="number" id="admEditQId" class="search-input" min="1" max="240" value="212" style="width:120px;" />
+              <button type="button" class="btn btn-secondary" id="btnLoadOrigQ">📥 Tải câu hỏi này</button>
+            </div>
+
+            <form id="admOverrideForm" class="auth-form">
+              <div class="form-group">
+                <label for="admEditQText">Nội dung câu hỏi</label>
+                <input type="text" id="admEditQText" class="search-input" required />
+              </div>
+
+              <div class="form-group">
+                <label>4 Đáp án A, B, C, D</label>
+                <input type="text" id="admEditOpt0" class="search-input" required />
+                <input type="text" id="admEditOpt1" class="search-input" required />
+                <input type="text" id="admEditOpt2" class="search-input" required />
+                <input type="text" id="admEditOpt3" class="search-input" required />
+              </div>
+
+              <div class="form-group">
+                <label for="admEditAns">Đáp án đúng</label>
+                <select id="admEditAns" class="select-input">
+                  <option value="0">Đáp án A</option>
+                  <option value="1">Đáp án B</option>
+                  <option value="2">Đáp án C</option>
+                  <option value="3">Đáp án D</option>
+                </select>
+              </div>
+
+              <div class="form-group">
+                <label for="admEditNote">Ghi chú giải thích (hiện khi trả lời xong)</label>
+                <input type="text" id="admEditNote" class="search-input" placeholder="Tùy chọn..." />
+              </div>
+
+              <div style="display:flex;gap:10px;flex-wrap:wrap;">
+                <button type="submit" class="btn btn-primary">💾 Lưu đè câu này</button>
+                <button type="button" class="btn btn-ghost" id="btnResetOrigQ">↩️ Khôi phục về bản gốc PDF</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      </div>
+    </section>
   </main>
 
-  <!-- ==================== MODAL: AUTH & PROFILE ==================== -->
+  <!-- ==================== MODAL 1: USER AUTH & PROFILE ==================== -->
   <div class="modal-backdrop" id="authModal" style="display:none;">
     <div class="modal-card">
       <div class="modal-header">
@@ -418,7 +630,6 @@
         <button class="modal-close" id="btnCloseAuthModal" aria-label="Đóng">✕</button>
       </div>
 
-      <!-- Not logged in: Login / Register -->
       <div id="authGuestPane">
         <div class="auth-switch-tabs">
           <button class="auth-tab-btn active" data-auth-tab="register">Đăng ký nhanh (3 giây)</button>
@@ -456,7 +667,6 @@
         </form>
       </div>
 
-      <!-- Logged in: Edit Display Name / Avatar / Logout -->
       <div id="authProfilePane" style="display:none;">
         <form id="profileForm" class="auth-form">
           <div class="profile-summary-strip" id="modalProfileSummary"></div>
@@ -482,10 +692,98 @@
     </div>
   </div>
 
+  <!-- ==================== MODAL 2: ADMIN LOGIN ==================== -->
+  <div class="modal-backdrop" id="adminLoginModal" style="display:none;">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>👑 Cổng Triều Đình (Admin Login)</h3>
+        <button class="modal-close" id="btnCloseAdminLogin" aria-label="Đóng">✕</button>
+      </div>
+      <form id="adminLoginForm" class="auth-form">
+        <p class="muted">Đăng nhập bằng tài khoản Quản trị viên đã cấu hình trong biến môi trường bảo mật của Vercel.</p>
+        <div class="form-group">
+          <label for="admLoginUser">Tên đăng nhập Admin</label>
+          <input type="text" id="admLoginUser" class="search-input" required autocomplete="username" />
+        </div>
+        <div class="form-group">
+          <label for="admLoginPass">Mật khẩu bí mật (ADMIN_SECRET)</label>
+          <input type="password" id="admLoginPass" class="search-input" required autocomplete="current-password" />
+        </div>
+        <div class="auth-error" id="admLoginError" style="display:none;"></div>
+        <button type="submit" class="btn btn-rank btn-lg" id="btnAdmLoginSubmit" style="width:100%;">🔓 Mở Cổng Quyền Lực</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 3: ADMIN EDIT PLAYER (GOD MODE) ==================== -->
+  <div class="modal-backdrop" id="adminUserModal" style="display:none;">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="admEditModalTitle">⚡ Thao Túng Người Chơi</h3>
+        <button class="modal-close" id="btnCloseAdmUserModal" aria-label="Đóng">✕</button>
+      </div>
+
+      <form id="admEditUserForm" class="auth-form">
+        <input type="hidden" id="admTargetUsername" />
+
+        <div class="form-row">
+          <div class="form-group">
+            <label for="admTargetDisplay">Tên hiển thị (ép đổi tên)</label>
+            <input type="text" id="admTargetDisplay" class="search-input" required maxlength="28" />
+          </div>
+          <div class="form-group">
+            <label for="admTargetAvatar">Avatar (Emoji bất kỳ)</label>
+            <input type="text" id="admTargetAvatar" class="search-input" maxlength="8" required />
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="admTargetRp">Điểm Rank (RP — 0: clone 1 | 200: thung lũng | 500: maxillabet | 900: vô tội | 1400+: Bú bưởi)</label>
+          <input type="number" id="admTargetRp" class="search-input" min="0" max="999999" required />
+        </div>
+
+        <div class="form-group">
+          <label for="admTargetTitle">🏅 Phong Tước Hiệu / Danh Hiệu Lầy (hiện cạnh tên trên BXH)</label>
+          <input type="text" id="admTargetTitle" class="search-input" maxlength="32" placeholder="Để trống nếu muốn gỡ danh hiệu..." />
+          <div class="sub-clo-chips" id="admTitlePresets" style="margin-top:6px;">
+            <button type="button" class="chip-btn" data-tpreset="👑 Chúa Tể Bú Bưởi">👑 Chúa Tể Bú Bưởi</button>
+            <button type="button" class="chip-btn" data-tpreset="🤡 Chúa Hề Thung Lũng">🤡 Chúa Hề Thung Lũng</button>
+            <button type="button" class="chip-btn" data-tpreset="🐢 Rùa Bò Đáy Xã Hội">🐢 Rùa Bò Đáy Xã Hội</button>
+            <button type="button" class="chip-btn" data-tpreset="💸 Nhà Tài Trợ Học Lại">💸 Nhà Tài Trợ Học Lại</button>
+            <button type="button" class="chip-btn" data-tpreset="🤖 Nghi Vấn Sài ChatGPT">🤖 Nghi Vấn ChatGPT</button>
+            <button type="button" class="chip-btn" data-tpreset="👶 Mầm Non Mới Nhú">👶 Mầm Non</button>
+            <button type="button" class="chip-btn" data-tpreset="">❌ Gỡ tước</button>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label class="toggle-item">
+            <input type="checkbox" id="admTargetBanned" />
+            <span>⛓️ <strong>Giam vào ngục (Khóa không cho Đấu Rank)</strong></span>
+          </label>
+          <input type="text" id="admTargetBanReason" class="search-input" maxlength="120" placeholder="Lý do giam (VD: Tội out trình quá mức / Tội bấm bừa cũng đúng)..." />
+        </div>
+
+        <div class="form-group">
+          <label for="admTargetNewPass">🔑 Đặt lại mật khẩu mới (bỏ trống nếu giữ nguyên)</label>
+          <input type="text" id="admTargetNewPass" class="search-input" placeholder="Nhập mật khẩu mới nếu bạn bè quên pass..." />
+        </div>
+
+        <div class="modal-actions-row">
+          <button type="submit" class="btn btn-primary">💾 Lưu phán quyết</button>
+          <button type="button" class="btn btn-ghost" id="btnAdmDeleteUser">🗑️ Xóa sổ tài khoản</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <footer class="footer">
     <div class="container footer-inner">
       <span>IoT Quiz Arena • 240 câu ôn tập chuẩn CLO & Đấu trường leo rank 5 bậc</span>
-      <span>Tiến độ & tài khoản được lưu tự động</span>
+      <span style="display:flex;align-items:center;gap:12px;">
+        <span>Tiến độ & tài khoản lưu tự động</span>
+        <button class="admin-footer-link" id="btnOpenAdmin">🛡️ Quản trị</button>
+      </span>
     </div>
   </footer>
 

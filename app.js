@@ -1,15 +1,42 @@
 (() => {
   const STORAGE_KEY = "iot_quiz_progress_v1";
   const AUTH_STORAGE_KEY = "iot_quiz_auth_v1";
+  const ADMIN_TOKEN_KEY = "iot_quiz_admin_token_v1";
   const LOCAL_RANK_DB_KEY = "iot_quiz_local_rank_db_v1";
   const LETTERS = ["A", "B", "C", "D"];
+
+  // Keep immutable copy of original 240 PDF questions so overrides can be applied or reset cleanly
+  const BASE_QUESTIONS = QUESTIONS.map((q) => ({
+    ...q,
+    options: [...q.options]
+  }));
+
+  let liveOverrides = {}; // { [id]: { q, options, answer, note } }
+  let liveCustomQuestions = []; // [{ id, clo, group, q, options, answer, includeInRank, isCustom }]
+  let activeQuestions = [...BASE_QUESTIONS];
+
+  function rebuildActiveQuestions() {
+    const merged = BASE_QUESTIONS.map((base) => {
+      const ov = liveOverrides[String(base.id)];
+      if (!ov) return { ...base, options: [...base.options] };
+      return {
+        ...base,
+        q: ov.q || base.q,
+        options: Array.isArray(ov.options) && ov.options.length === 4 ? [...ov.options] : [...base.options],
+        answer: typeof ov.answer === "number" ? ov.answer : base.answer,
+        note: ov.note !== undefined ? ov.note : base.note,
+        isOverridden: true
+      };
+    });
+    activeQuestions = [...merged, ...liveCustomQuestions];
+  }
 
   const AVATARS = [
     "🍈", "🍊", "👑", "🔥", "⚡", "🤖", "🦊", "🐱", "🐶", "🐸",
     "🐵", "💀", "🤡", "😎", "🧠", "🚀", "💎", "🐉", "🦄", "🥷"
   ];
 
-  // 5 Bậc Rank theo đúng yêu cầu: clone 1 -> thung lũng -> maxillabet -> vô tội -> Bú bưởi
+  // 5 Bậc Rank: clone 1 -> thung lũng -> maxillabet -> vô tội -> Bú bưởi
   const RANK_TIERS = [
     { idx: 0, name: "clone 1", emoji: "🐣", minRp: 0, maxRp: 199, cls: "tier-0" },
     { idx: 1, name: "thung lũng", emoji: "🏞️", minRp: 200, maxRp: 499, cls: "tier-1" },
@@ -25,7 +52,6 @@
     return RANK_TIERS[0];
   }
 
-  // Persistent Study State
   const defaultPersisted = {
     theme: "light",
     shuffleQuestions: false,
@@ -39,17 +65,22 @@
 
   let persisted = loadJson(STORAGE_KEY, defaultPersisted);
 
-  // Auth & Rank State
   let authState = loadJson(AUTH_STORAGE_KEY, {
     token: "",
-    user: null // { username, displayName, avatar, rp, matches, totalCorrect, totalQuestions, bestStreak, bestScore }
+    user: null
   });
 
+  let adminState = {
+    token: sessionStorage.getItem(ADMIN_TOKEN_KEY) || "",
+    users: [],
+    broadcast: null
+  };
+
   let rankLeaderboard = [];
-  let cloudConfigured = true; // updated on API check
   let authModalTab = "register";
   let selectedRegisterAvatar = "🍈";
   let selectedEditAvatar = "🍈";
+  let brandClickCount = 0;
 
   // Practice Session State
   let practiceState = {
@@ -72,13 +103,13 @@
     showOnlyWrong: false
   };
 
-  // Ranked Match State (15 speed questions, 20s each)
+  // Ranked Match State
   const QUESTION_TIME_MS = 20000;
   let rankMatch = {
     active: false,
     isCloudMatch: false,
     matchToken: "",
-    deck: [], // [{ qObj, optionMap }]
+    deck: [],
     currentIndex: 0,
     locked: false,
     qStartTime: 0,
@@ -87,7 +118,7 @@
     streak: 0,
     bestStreak: 0,
     score: 0,
-    submissions: [] // [{ id, choice (origIdx), dispChoice, timeMs }]
+    submissions: []
   };
 
   function loadJson(key, fallback) {
@@ -113,7 +144,7 @@
   }
 
   function getCorrectAnswerIndex(qObj) {
-    if (persisted.pdfStrictKey && typeof qObj.pdfAnswer === "number") {
+    if (!qObj.isOverridden && persisted.pdfStrictKey && typeof qObj.pdfAnswer === "number") {
       return qObj.pdfAnswer;
     }
     return qObj.answer;
@@ -129,24 +160,51 @@
   }
 
   function escapeHtml(str) {
-    return String(str)
+    return String(str ?? "")
       .replace(/&/g, "&amp;")
       .replace(/</g, "&lt;")
       .replace(/>/g, "&gt;")
       .replace(/"/g, "&quot;");
   }
 
-  // ==================== THEME & HEADER ====================
+  // ==================== THEME, BROADCAST & HEADER ====================
   function applyTheme() {
     document.documentElement.setAttribute("data-theme", persisted.theme);
     const icon = document.getElementById("themeIcon");
     if (icon) icon.textContent = persisted.theme === "dark" ? "☀️" : "🌙";
   }
 
+  function renderGlobalBroadcast(bcast) {
+    const bar = document.getElementById("globalBroadcastBar");
+    const tag = document.getElementById("globalBroadcastTag");
+    const txt = document.getElementById("globalBroadcastText");
+    if (!bar) return;
+
+    if (!bcast || !bcast.text) {
+      bar.style.display = "none";
+      return;
+    }
+
+    bar.style.display = "block";
+    bar.className = `broadcast-bar style-${bcast.style || "fire"}`;
+    const tagLabels = {
+      fire: "🔥 CHIẾU CHỈ TRIỀU ĐÌNH",
+      troll: "🤡 LOA PHƯỜNG BÓC PHỐT",
+      info: "📢 THÔNG BÁO ĐẤU TRƯỜNG"
+    };
+    tag.textContent = tagLabels[bcast.style] || tagLabels.fire;
+    txt.textContent = bcast.text;
+  }
+
   function renderHeaderUser() {
     const avatarEl = document.getElementById("headerUserAvatar");
     const nameEl = document.getElementById("headerUserName");
     const tierEl = document.getElementById("headerUserTier");
+    const admTab = document.getElementById("adminNavTab");
+
+    if (admTab) {
+      admTab.style.display = adminState.token ? "inline-block" : "none";
+    }
 
     if (authState.user) {
       const tier = getTierByRp(authState.user.rp || 0);
@@ -170,6 +228,11 @@
       rankMatch.active = false;
     }
 
+    if (viewName === "admin" && !adminState.token) {
+      openAdminLoginModal();
+      return;
+    }
+
     document.querySelectorAll(".view").forEach((el) => {
       el.classList.toggle("active", el.id === `view-${viewName}`);
     });
@@ -187,6 +250,7 @@
       refreshLeaderboard();
     }
     if (viewName === "bank") renderBank();
+    if (viewName === "admin") loadAdminDashboard();
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
@@ -194,10 +258,16 @@
   function getLocalRankDb() {
     try {
       const raw = localStorage.getItem(LOCAL_RANK_DB_KEY);
-      if (!raw) return { users: {} };
-      return JSON.parse(raw);
+      if (!raw) return { users: {}, broadcast: null, overrides: {}, customQuestions: [] };
+      const parsed = JSON.parse(raw);
+      return {
+        users: parsed.users || {},
+        broadcast: parsed.broadcast || null,
+        overrides: parsed.overrides || {},
+        customQuestions: parsed.customQuestions || []
+      };
     } catch {
-      return { users: {} };
+      return { users: {}, broadcast: null, overrides: {}, customQuestions: [] };
     }
   }
 
@@ -212,6 +282,9 @@
       username: u.username,
       displayName: u.displayName,
       avatar: u.avatar || "🍈",
+      title: u.title || "",
+      banned: Boolean(u.banned),
+      banReason: u.banReason || "",
       rp: u.rp || 0,
       matches: u.matches || 0,
       totalCorrect: u.totalCorrect || 0,
@@ -234,15 +307,30 @@
       });
       const data = await res.json();
       if (data && data.configured === false) {
-        cloudConfigured = false;
         return { fallbackLocal: true };
       }
-      cloudConfigured = true;
       return data;
     } catch {
-      // Running via file:// or local static server without /api/rank
-      cloudConfigured = false;
       return { fallbackLocal: true };
+    }
+  }
+
+  function applyPublicServerExtras(data) {
+    if (data.broadcast !== undefined) {
+      renderGlobalBroadcast(data.broadcast);
+    }
+    let changedQuestions = false;
+    if (data.overrides && typeof data.overrides === "object") {
+      liveOverrides = data.overrides;
+      changedQuestions = true;
+    }
+    if (Array.isArray(data.customQuestions)) {
+      liveCustomQuestions = data.customQuestions;
+      changedQuestions = true;
+    }
+    if (changedQuestions) {
+      rebuildActiveQuestions();
+      populateSelectFilters();
     }
   }
 
@@ -257,6 +345,7 @@
       if (notice) notice.style.display = "block";
       const db = getLocalRankDb();
       rankLeaderboard = buildLocalLeaderboard(db);
+      applyPublicServerExtras(db);
       if (authState.user && db.users[authState.user.username]) {
         authState.user = rankLeaderboard.find((u) => u.username === authState.user.username) || authState.user;
         saveAuth();
@@ -265,6 +354,7 @@
     } else if (data.ok) {
       if (notice) notice.style.display = "none";
       rankLeaderboard = data.leaderboard || [];
+      applyPublicServerExtras(data);
       if (data.me) {
         authState.user = data.me;
         saveAuth();
@@ -273,10 +363,15 @@
     }
 
     renderHeaderUser();
-    renderRankLobby();
+    if (document.getElementById("view-rank").classList.contains("active")) {
+      renderRankLobby();
+    }
+    if (document.getElementById("view-home").classList.contains("active")) {
+      renderHome();
+    }
   }
 
-  // ==================== AUTH & PROFILE MODAL ====================
+  // ==================== USER AUTH & PROFILE MODAL ====================
   function renderAvatarGrid(containerId, currentEmoji, onSelect) {
     const grid = document.getElementById(containerId);
     if (!grid) return;
@@ -311,9 +406,13 @@
       selectedEditAvatar = u.avatar || "🍈";
       document.getElementById("editDisplayName").value = u.displayName || u.username;
       document.getElementById("modalProfileSummary").innerHTML = `
-        <div style="font-size:2rem;">${u.avatar || "🍈"}</div>
+        <div style="font-size:2rem;">${escapeHtml(u.avatar || "🍈")}</div>
         <div>
-          <div style="font-weight:800;">${escapeHtml(u.displayName)} <span class="muted">(@${escapeHtml(u.username)})</span></div>
+          <div style="font-weight:800;">
+            ${escapeHtml(u.displayName)}
+            ${u.title ? `<span class="troll-title-badge">${escapeHtml(u.title)}</span>` : ""}
+            <span class="muted">(@${escapeHtml(u.username)})</span>
+          </div>
           <div><span class="mini-rank-chip ${tier.cls}">${tier.emoji} ${tier.name}</span> • <strong>${u.rp || 0} RP</strong></div>
         </div>
       `;
@@ -381,7 +480,6 @@
     submitBtn.disabled = false;
 
     if (res.fallbackLocal) {
-      // Local fallback registration/login
       const db = getLocalRankDb();
       if (authModalTab === "register") {
         if (db.users[username]) {
@@ -394,6 +492,9 @@
           password,
           displayName,
           avatar: selectedRegisterAvatar,
+          title: "",
+          banned: false,
+          banReason: "",
           rp: 0,
           matches: 0,
           totalCorrect: 0,
@@ -495,6 +596,272 @@
     renderRankLobby();
   }
 
+  // ==================== ADMIN PANEL (TRIỀU ĐÌNH ADMIN) ====================
+  function openAdminLoginModal() {
+    if (adminState.token) {
+      switchView("admin");
+      return;
+    }
+    document.getElementById("admLoginError").style.display = "none";
+    document.getElementById("adminLoginModal").style.display = "grid";
+  }
+
+  function closeAdminLoginModal() {
+    document.getElementById("adminLoginModal").style.display = "none";
+  }
+
+  async function apiAdminCall(payload) {
+    try {
+      const headers = { "Content-Type": "application/json" };
+      if (adminState.token) headers.Authorization = `Bearer ${adminState.token}`;
+      const res = await fetch("/api/admin", {
+        method: "POST",
+        headers,
+        body: JSON.stringify(payload)
+      });
+      return await res.json();
+    } catch {
+      return {
+        ok: false,
+        error: "Không kết nối được /api/admin (hãy mở trên link Vercel sau khi cài ADMIN_SECRET)."
+      };
+    }
+  }
+
+  function syncAdminState(res) {
+    if (Array.isArray(res.users)) {
+      adminState.users = res.users;
+      rankLeaderboard = res.users.map((u, idx) => ({ ...u, rankPos: idx + 1 }));
+    }
+    if (res.broadcast !== undefined) {
+      adminState.broadcast = res.broadcast;
+      renderGlobalBroadcast(res.broadcast);
+    }
+    if (res.overrides) {
+      liveOverrides = res.overrides;
+    }
+    if (Array.isArray(res.customQuestions)) {
+      liveCustomQuestions = res.customQuestions;
+    }
+    rebuildActiveQuestions();
+    populateSelectFilters();
+    renderAdminDashboard();
+  }
+
+  async function handleAdminLoginSubmit(e) {
+    e.preventDefault();
+    const errEl = document.getElementById("admLoginError");
+    const btn = document.getElementById("btnAdmLoginSubmit");
+    errEl.style.display = "none";
+
+    const username = document.getElementById("admLoginUser").value.trim();
+    const password = document.getElementById("admLoginPass").value;
+
+    btn.disabled = true;
+    const res = await apiAdminCall({ action: "login", username, password });
+    btn.disabled = false;
+
+    if (!res.ok) {
+      errEl.textContent = res.error || "Đăng nhập Admin thất bại!";
+      errEl.style.display = "block";
+      return;
+    }
+
+    adminState.token = res.adminToken;
+    sessionStorage.setItem(ADMIN_TOKEN_KEY, res.adminToken);
+    closeAdminLoginModal();
+    renderHeaderUser();
+    syncAdminState(res);
+    switchView("admin");
+  }
+
+  async function loadAdminDashboard() {
+    if (!adminState.token) return;
+    const res = await apiAdminCall({ action: "dashboard" });
+    if (!res.ok) {
+      if (res.error && res.error.includes("hết hạn")) {
+        handleAdminLogout();
+      }
+      alert(res.error || "Không thể tải trang Quản trị.");
+      return;
+    }
+    syncAdminState(res);
+  }
+
+  function handleAdminLogout() {
+    adminState.token = "";
+    sessionStorage.removeItem(ADMIN_TOKEN_KEY);
+    renderHeaderUser();
+    switchView("home");
+  }
+
+  function renderAdminDashboard() {
+    const users = adminState.users || [];
+    const totalMatches = users.reduce((sum, u) => sum + (u.matches || 0), 0);
+    const buBuoiCount = users.filter((u) => (u.rp || 0) >= 1400).length;
+    const bannedCount = users.filter((u) => u.banned).length;
+
+    document.getElementById("admStatUsers").textContent = users.length;
+    document.getElementById("admStatMatches").textContent = totalMatches;
+    document.getElementById("admStatBuBuoi").textContent = buBuoiCount;
+    document.getElementById("admStatBanned").textContent = bannedCount;
+
+    // Broadcast inputs
+    if (adminState.broadcast) {
+      document.getElementById("admBroadcastText").value = adminState.broadcast.text || "";
+      document.getElementById("admBroadcastStyle").value = adminState.broadcast.style || "fire";
+    }
+
+    renderAdminUsersTable();
+    renderAdminCustomQuestions();
+    loadOrigQuestionIntoForm(Number(document.getElementById("admEditQId").value) || 212);
+  }
+
+  function renderAdminUsersTable() {
+    const q = (document.getElementById("admUserSearch").value || "").trim().toLowerCase();
+    const filtered = (adminState.users || []).filter(
+      (u) =>
+        !q ||
+        u.username.toLowerCase().includes(q) ||
+        (u.displayName || "").toLowerCase().includes(q) ||
+        (u.title || "").toLowerCase().includes(q)
+    );
+
+    const wrap = document.getElementById("admUsersTableWrap");
+    if (filtered.length === 0) {
+      wrap.innerHTML = `<p class="muted" style="padding:14px;">Không tìm thấy người chơi nào.</p>`;
+      return;
+    }
+
+    const rows = filtered.map((u, idx) => {
+      const tier = getTierByRp(u.rp || 0);
+      return `
+        <tr>
+          <td><strong>#${idx + 1}</strong></td>
+          <td>
+            <div class="player-cell">
+              <span class="player-cell-avatar">${escapeHtml(u.avatar || "🍈")}</span>
+              <div>
+                <div>
+                  ${escapeHtml(u.displayName)}
+                  ${u.title ? `<span class="troll-title-badge">${escapeHtml(u.title)}</span>` : ""}
+                  ${u.banned ? `<span class="banned-chip">⛓️ Đang bị giam</span>` : ""}
+                </div>
+                <div class="muted" style="font-size:0.75rem;font-weight:400;">@${escapeHtml(u.username)} • ${u.matches || 0} trận</div>
+              </div>
+            </div>
+          </td>
+          <td><span class="rank-tier-pill ${tier.cls}">${tier.emoji} ${tier.name}</span></td>
+          <td><strong>${u.rp || 0} RP</strong></td>
+          <td>
+            <div class="adm-row-actions">
+              <button class="btn btn-sm btn-primary" data-adm-edit="${escapeHtml(u.username)}">✏️ Thao túng</button>
+              <button class="btn btn-sm btn-secondary" data-adm-buff="${escapeHtml(u.username)}" title="Buff thẳng lên Bú bưởi 1500 RP">🍈 Cho Bú Bưởi</button>
+              <button class="btn btn-sm btn-ghost" data-adm-nerf="${escapeHtml(u.username)}" title="Đạp xuống 0 RP + Avatar hề">🤡 Đạp Đáy XH</button>
+            </div>
+          </td>
+        </tr>
+      `;
+    }).join("");
+
+    wrap.innerHTML = `
+      <table class="rank-table">
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Tài khoản & Tước hiệu</th>
+            <th>Bậc Rank</th>
+            <th>RP</th>
+            <th>Quyền lực Admin</th>
+          </tr>
+        </thead>
+        <tbody>${rows}</tbody>
+      </table>
+    `;
+  }
+
+  function openAdminEditUserModal(username) {
+    const u = (adminState.users || []).find((item) => item.username === username);
+    if (!u) return;
+
+    document.getElementById("admEditModalTitle").textContent = `⚡ Phán Quyết: @${u.username}`;
+    document.getElementById("admTargetUsername").value = u.username;
+    document.getElementById("admTargetDisplay").value = u.displayName || u.username;
+    document.getElementById("admTargetAvatar").value = u.avatar || "🍈";
+    document.getElementById("admTargetRp").value = u.rp || 0;
+    document.getElementById("admTargetTitle").value = u.title || "";
+    document.getElementById("admTargetBanned").checked = Boolean(u.banned);
+    document.getElementById("admTargetBanReason").value = u.banReason || "";
+    document.getElementById("admTargetNewPass").value = "";
+
+    document.getElementById("adminUserModal").style.display = "grid";
+  }
+
+  function closeAdminEditUserModal() {
+    document.getElementById("adminUserModal").style.display = "none";
+  }
+
+  async function handleAdminEditUserSubmit(e) {
+    e.preventDefault();
+    const payload = {
+      action: "update_user",
+      username: document.getElementById("admTargetUsername").value,
+      displayName: document.getElementById("admTargetDisplay").value.trim(),
+      avatar: document.getElementById("admTargetAvatar").value.trim() || "🍈",
+      rp: Number(document.getElementById("admTargetRp").value) || 0,
+      title: document.getElementById("admTargetTitle").value.trim(),
+      banned: document.getElementById("admTargetBanned").checked,
+      banReason: document.getElementById("admTargetBanReason").value.trim()
+    };
+    const newPass = document.getElementById("admTargetNewPass").value.trim();
+    if (newPass) payload.newPassword = newPass;
+
+    const res = await apiAdminCall(payload);
+    if (!res.ok) {
+      alert(res.error || "Lỗi cập nhật người chơi.");
+      return;
+    }
+    closeAdminEditUserModal();
+    syncAdminState(res);
+  }
+
+  function renderAdminCustomQuestions() {
+    document.getElementById("admCustomCount").textContent = liveCustomQuestions.length;
+    const listEl = document.getElementById("admCustomList");
+    if (liveCustomQuestions.length === 0) {
+      listEl.innerHTML = `<p class="muted">Chưa có câu hỏi tùy chỉnh/troll nào.</p>`;
+      return;
+    }
+
+    listEl.innerHTML = liveCustomQuestions.map((q) => `
+      <div class="bank-item" style="padding:14px;">
+        <div class="q-meta" style="margin-bottom:6px;">
+          <div class="q-badges">
+            <span class="badge badge-clo">${escapeHtml(q.clo)}</span>
+            <span class="badge badge-id">#${q.id}</span>
+            ${q.includeInRank ? `<span class="badge" style="background:var(--warning-soft);color:var(--warning);">🎲 Có trong Đấu Rank</span>` : ""}
+          </div>
+          <button class="btn btn-ghost btn-sm" data-del-customq="${q.id}">🗑️ Xóa</button>
+        </div>
+        <div style="font-weight:700;margin-bottom:6px;">${escapeHtml(q.q)}</div>
+        <div class="muted" style="font-size:0.82rem;">Đáp án đúng: <strong>${LETTERS[q.answer]}. ${escapeHtml(q.options[q.answer])}</strong></div>
+      </div>
+    `).join("");
+  }
+
+  function loadOrigQuestionIntoForm(qId) {
+    const q = activeQuestions.find((item) => item.id === qId) || BASE_QUESTIONS[0];
+    if (!q) return;
+    document.getElementById("admEditQId").value = q.id;
+    document.getElementById("admEditQText").value = q.q;
+    document.getElementById("admEditOpt0").value = q.options[0] || "";
+    document.getElementById("admEditOpt1").value = q.options[1] || "";
+    document.getElementById("admEditOpt2").value = q.options[2] || "";
+    document.getElementById("admEditOpt3").value = q.options[3] || "";
+    document.getElementById("admEditAns").value = String(q.answer);
+    document.getElementById("admEditNote").value = q.note || "";
+  }
+
   // ==================== RANKED ARENA LOBBY & LEADERBOARD ====================
   function showRankLobby() {
     document.getElementById("rankLobbyBox").style.display = "block";
@@ -541,12 +908,14 @@
       profileCard.innerHTML = `
         <div class="rank-profile-grid">
           <div class="rank-user-left">
-            <div class="big-avatar">${u.avatar || "🍈"}</div>
+            <div class="big-avatar">${escapeHtml(u.avatar || "🍈")}</div>
             <div class="rank-user-info" style="flex:1;">
               <h2>
                 <span>${escapeHtml(u.displayName)}</span>
+                ${u.title ? `<span class="troll-title-badge">${escapeHtml(u.title)}</span>` : ""}
                 <span class="rank-tier-pill ${tier.cls}">${tier.emoji} ${tier.name}</span>
                 ${myPos ? `<span class="badge badge-id">Top #${myPos}</span>` : ""}
+                ${u.banned ? `<span class="banned-chip">⛓️ Bị giam: ${escapeHtml(u.banReason || "Vi phạm")}</span>` : ""}
               </h2>
               <div class="rank-mini-stats" style="margin-top:6px;">
                 <span>⚡ Điểm Rank: <strong>${rp} RP</strong></span>
@@ -577,7 +946,6 @@
       document.getElementById("btnEditProfileRank").onclick = () => openAuthModal();
     }
 
-    // Render 5 Tiers Showcase
     const activeTierIdx = u ? currentTier.idx : -1;
     document.getElementById("tiersStrip").innerHTML = RANK_TIERS.map((t) => {
       const rangeText = t.maxRp === Infinity ? `${t.minRp}+ RP` : `${t.minRp} – ${t.maxRp} RP`;
@@ -611,8 +979,11 @@
       return `
         <div class="podium-card ${idx === 0 ? "top-1" : ""}">
           <div class="podium-medal">${medals[idx]}</div>
-          <div class="podium-avatar">${p.avatar || "🍈"}</div>
-          <div class="podium-name">${escapeHtml(p.displayName)}</div>
+          <div class="podium-avatar">${escapeHtml(p.avatar || "🍈")}</div>
+          <div class="podium-name">
+            ${escapeHtml(p.displayName)}
+            ${p.title ? `<div style="margin-top:4px;"><span class="troll-title-badge">${escapeHtml(p.title)}</span></div>` : ""}
+          </div>
           <div><span class="rank-tier-pill ${tier.cls}">${tier.emoji} ${tier.name}</span></div>
           <div class="podium-rp">${p.rp || 0} RP</div>
           <div class="podium-sub">${p.matches || 0} trận • Chính xác ${acc}%</div>
@@ -630,9 +1001,14 @@
           <td><strong>#${p.rankPos}</strong></td>
           <td>
             <div class="player-cell">
-              <span class="player-cell-avatar">${p.avatar || "🍈"}</span>
+              <span class="player-cell-avatar">${escapeHtml(p.avatar || "🍈")}</span>
               <div>
-                <div>${escapeHtml(p.displayName)} ${isMe ? `<span class="badge badge-clo">Bạn</span>` : ""}</div>
+                <div>
+                  ${escapeHtml(p.displayName)}
+                  ${isMe ? `<span class="badge badge-clo">Bạn</span>` : ""}
+                  ${p.title ? `<span class="troll-title-badge">${escapeHtml(p.title)}</span>` : ""}
+                  ${p.banned ? `<span class="banned-chip" title="${escapeHtml(p.banReason)}">⛓️ Đang bị giam</span>` : ""}
+                </div>
                 <div class="muted" style="font-size:0.75rem;font-weight:400;">@${escapeHtml(p.username)}</div>
               </div>
             </div>
@@ -666,7 +1042,7 @@
   function pickLocalBalanced15() {
     const picked = [];
     CLO_GROUPS.forEach((grp) => {
-      const pool = shuffleArray(QUESTIONS.filter((q) => q.group === grp.id));
+      const pool = shuffleArray(activeQuestions.filter((q) => q.group === grp.id));
       picked.push(...pool.slice(0, 3));
     });
     return shuffleArray(picked);
@@ -695,12 +1071,16 @@
     let matchToken = "";
 
     if (!res.fallbackLocal && res.ok && Array.isArray(res.questionIds)) {
-      const qMap = new Map(QUESTIONS.map((q) => [q.id, q]));
+      if (Array.isArray(res.customQuestions)) {
+        liveCustomQuestions = res.customQuestions;
+        rebuildActiveQuestions();
+      }
+      const qMap = new Map(activeQuestions.map((q) => [q.id, q]));
       chosenQuestions = res.questionIds.map((id) => qMap.get(id)).filter(Boolean);
       isCloudMatch = true;
       matchToken = res.matchToken;
     } else if (!res.fallbackLocal && !res.ok) {
-      alert(res.error || "Không thể khởi tạo trận đấu, vui lòng đăng nhập lại.");
+      alert(res.error || "Không thể khởi tạo trận đấu.");
       return;
     } else {
       chosenQuestions = pickLocalBalanced15();
@@ -792,7 +1172,7 @@
     const item = rankMatch.deck[rankMatch.currentIndex];
     const qObj = item.qObj;
     const chosenOrig = dispIdx >= 0 ? item.optionMap[dispIdx] : -1;
-    const correctOrig = qObj.answer; // Ranked uses standard authoritative answer key
+    const correctOrig = qObj.answer;
     const isOk = chosenOrig === correctOrig;
 
     if (isOk) {
@@ -812,7 +1192,6 @@
     document.getElementById("rmStreakText").textContent = `x${rankMatch.streak}`;
     document.getElementById("rmScoreText").textContent = rankMatch.score;
 
-    // Highlight buttons
     document.querySelectorAll("#rmOptionsList .option-btn").forEach((btn) => {
       const bDisp = parseInt(btn.dataset.rmDisp, 10);
       const bOrig = item.optionMap[bDisp];
@@ -847,7 +1226,7 @@
     let speedBonusTotal = 0;
 
     submissions.forEach((s) => {
-      const qObj = QUESTIONS.find((q) => q.id === s.id);
+      const qObj = activeQuestions.find((q) => q.id === s.id);
       if (qObj && s.choice === qObj.answer) {
         correctCount++;
         streak++;
@@ -908,7 +1287,6 @@
     }
 
     if (!summary && authState.user) {
-      // Local fallback calculation
       const db = getLocalRankDb();
       const u = db.users[authState.user.username] || { ...authState.user };
       summary = computeLocalMatchSummary(u.rp || 0, rankMatch.submissions);
@@ -958,7 +1336,6 @@
       refreshLeaderboard();
     };
 
-    // Show review of questions from this ranked match
     const subMap = new Map(rankMatch.submissions.map((s) => [s.id, s]));
     document.getElementById("rankMatchReview").innerHTML = rankMatch.deck.map((item, idx) => {
       const qObj = item.qObj;
@@ -982,7 +1359,7 @@
         <div class="bank-item">
           <div class="q-meta" style="margin-bottom:4px;">
             <div class="q-badges">
-              <span class="badge badge-clo">${qObj.clo}</span>
+              <span class="badge badge-clo">${escapeHtml(qObj.clo)}</span>
               <span class="badge badge-id">Câu ${idx + 1} (#${qObj.id})</span>
               <span class="badge" style="background:${isOk ? "var(--success-soft)" : "var(--danger-soft)"};color:${isOk ? "var(--success)" : "var(--danger)"};">
                 ${isOk ? "✓ Đúng" : (sub.dispChoice === -1 ? "⏰ Hết giờ" : "✗ Sai")}
@@ -1002,28 +1379,35 @@
     const bankCloSelect = document.getElementById("bankCloSelect");
 
     const optionsHtml = [
-      `<option value="ALL">Tất cả bộ đề (${QUESTIONS.length} câu)</option>`,
+      `<option value="ALL">Tất cả bộ đề (${activeQuestions.length} câu)</option>`,
       `<option value="WRONG">🔥 Các câu làm sai cần ôn lại</option>`,
       `<option value="STARRED">⭐ Các câu đã gắn sao</option>`
     ];
 
+    if (liveCustomQuestions.length > 0) {
+      optionsHtml.push(`<option value="CUSTOM">🤡 Câu hỏi mở rộng từ Admin (${liveCustomQuestions.length} câu)</option>`);
+    }
+
     CLO_GROUPS.forEach((grp) => {
-      const grpCount = QUESTIONS.filter((q) => q.group === grp.id).length;
+      const grpCount = activeQuestions.filter((q) => q.group === grp.id).length;
       optionsHtml.push(`<option value="${grp.id}">${grp.title} (${grpCount} câu)</option>`);
       grp.sub.forEach((subClo) => {
-        const subCount = QUESTIONS.filter((q) => q.clo === subClo).length;
+        const subCount = activeQuestions.filter((q) => q.clo === subClo).length;
         optionsHtml.push(`<option value="${subClo}">   ↳ Chuẩn ${subClo} (${subCount} câu)</option>`);
       });
     });
 
     pracSelect.innerHTML = optionsHtml.join("");
 
-    const bankCloHtml = [`<option value="ALL">Tất cả CLO (${QUESTIONS.length} câu)</option>`];
+    const bankCloHtml = [`<option value="ALL">Tất cả CLO (${activeQuestions.length} câu)</option>`];
+    if (liveCustomQuestions.length > 0) {
+      bankCloHtml.push(`<option value="CUSTOM">🤡 Câu hỏi từ Admin (${liveCustomQuestions.length})</option>`);
+    }
     CLO_GROUPS.forEach((grp) => {
-      const grpCount = QUESTIONS.filter((q) => q.group === grp.id).length;
+      const grpCount = activeQuestions.filter((q) => q.group === grp.id).length;
       bankCloHtml.push(`<option value="${grp.id}">${grp.id} — ${grp.title.split(": ")[1]} (${grpCount})</option>`);
       grp.sub.forEach((subClo) => {
-        const subCount = QUESTIONS.filter((q) => q.clo === subClo).length;
+        const subCount = activeQuestions.filter((q) => q.clo === subClo).length;
         bankCloHtml.push(`<option value="${subClo}">   ↳ ${subClo} (${subCount} câu)</option>`);
       });
     });
@@ -1036,7 +1420,7 @@
     const correctCount = historyEntries.filter(([, status]) => status === "correct").length;
     const accuracy = doneCount > 0 ? Math.round((correctCount / doneCount) * 100) : 0;
 
-    document.getElementById("statDone").textContent = `${doneCount}/${QUESTIONS.length}`;
+    document.getElementById("statDone").textContent = `${doneCount}/${activeQuestions.length}`;
     document.getElementById("statAccuracy").textContent = `${accuracy}%`;
     document.getElementById("statWrong").textContent = persisted.wrongSet.length;
     document.getElementById("statStarred").textContent = persisted.starred.length;
@@ -1056,12 +1440,12 @@
 
     const cloGrid = document.getElementById("cloGrid");
     cloGrid.innerHTML = CLO_GROUPS.map((grp) => {
-      const grpQuestions = QUESTIONS.filter((q) => q.group === grp.id);
+      const grpQuestions = activeQuestions.filter((q) => q.group === grp.id);
       const grpDone = grpQuestions.filter((q) => persisted.history[q.id]).length;
       const grpPct = Math.round((grpDone / grpQuestions.length) * 100);
 
       const subChips = grp.sub.map((sub) => {
-        const cnt = QUESTIONS.filter((q) => q.clo === sub).length;
+        const cnt = activeQuestions.filter((q) => q.clo === sub).length;
         return `<button class="chip-btn" data-start-filter="${sub}">${sub} (${cnt})</button>`;
       }).join("");
 
@@ -1086,11 +1470,12 @@
 
   // ==================== PRACTICE MODE ====================
   function filterQuestionsByCode(filterCode) {
-    if (filterCode === "ALL") return [...QUESTIONS];
-    if (filterCode === "WRONG") return QUESTIONS.filter((q) => persisted.wrongSet.includes(q.id));
-    if (filterCode === "STARRED") return QUESTIONS.filter((q) => persisted.starred.includes(q.id));
-    if (filterCode.length === 4) return QUESTIONS.filter((q) => q.group === filterCode);
-    return QUESTIONS.filter((q) => q.clo === filterCode);
+    if (filterCode === "ALL") return [...activeQuestions];
+    if (filterCode === "CUSTOM") return activeQuestions.filter((q) => q.isCustom);
+    if (filterCode === "WRONG") return activeQuestions.filter((q) => persisted.wrongSet.includes(q.id));
+    if (filterCode === "STARRED") return activeQuestions.filter((q) => persisted.starred.includes(q.id));
+    if (filterCode.length === 4) return activeQuestions.filter((q) => q.group === filterCode);
+    return activeQuestions.filter((q) => q.clo === filterCode);
   }
 
   function startPractice(filterCode) {
@@ -1235,17 +1620,17 @@
   // ==================== MOCK EXAM MODE ====================
   function buildBalancedExamQuestions(scope, count) {
     if (scope !== "ALL") {
-      const pool = shuffleArray(QUESTIONS.filter((q) => q.group === scope));
+      const pool = shuffleArray(activeQuestions.filter((q) => q.group === scope));
       return pool.slice(0, Math.min(count, pool.length));
     }
-    if (count >= QUESTIONS.length) return shuffleArray(QUESTIONS);
+    if (count >= activeQuestions.length) return shuffleArray(activeQuestions);
 
     const perGroup = Math.floor(count / CLO_GROUPS.length);
     let selected = [];
     let leftovers = [];
 
     CLO_GROUPS.forEach((grp) => {
-      const shuffled = shuffleArray(QUESTIONS.filter((q) => q.group === grp.id));
+      const shuffled = shuffleArray(activeQuestions.filter((q) => q.group === grp.id));
       selected.push(...shuffled.slice(0, perGroup));
       leftovers.push(...shuffled.slice(perGroup));
     });
@@ -1438,7 +1823,7 @@
         <div class="bank-item">
           <div class="q-meta" style="margin-bottom:4px;">
             <div class="q-badges">
-              <span class="badge badge-clo">${qObj.clo}</span>
+              <span class="badge badge-clo">${escapeHtml(qObj.clo)}</span>
               <span class="badge badge-id">Câu ${idx + 1} (#${qObj.id})</span>
               <span class="badge" style="background:${isOk ? "var(--success-soft)" : "var(--danger-soft)"};color:${isOk ? "var(--success)" : "var(--danger)"};">
                 ${isOk ? "✓ Đúng" : (typeof chosenDisp === "number" ? "✗ Sai" : "⚪ Bỏ trống")}
@@ -1457,15 +1842,16 @@
       : `<div class="panel"><p>🎉 Tuyệt vời! Bạn không làm sai câu nào!</p></div>`;
   }
 
-  // ==================== QUESTION BANK (240 CAU) ====================
+  // ==================== QUESTION BANK ====================
   function renderBank() {
     const keyword = document.getElementById("bankSearchInput").value.trim().toLowerCase();
     const cloFilter = document.getElementById("bankCloSelect").value;
     const statusFilter = document.getElementById("bankStatusSelect").value;
     const showAnswers = document.getElementById("chkShowBankAnswers").checked;
 
-    const filtered = QUESTIONS.filter((q) => {
-      if (cloFilter !== "ALL") {
+    const filtered = activeQuestions.filter((q) => {
+      if (cloFilter === "CUSTOM" && !q.isCustom) return false;
+      if (cloFilter !== "ALL" && cloFilter !== "CUSTOM") {
         if (cloFilter.length === 4 && q.group !== cloFilter) return false;
         if (cloFilter.length > 4 && q.clo !== cloFilter) return false;
       }
@@ -1483,7 +1869,7 @@
     });
 
     document.getElementById("bankCountInfo").textContent =
-      `Hiển thị ${filtered.length} / ${QUESTIONS.length} câu hỏi`;
+      `Hiển thị ${filtered.length} / ${activeQuestions.length} câu hỏi`;
 
     const container = document.getElementById("bankListContainer");
     if (filtered.length === 0) {
@@ -1503,7 +1889,7 @@
         <div class="bank-item">
           <div class="q-meta" style="margin-bottom:4px;">
             <div class="q-badges">
-              <span class="badge badge-clo">${q.clo}</span>
+              <span class="badge badge-clo">${escapeHtml(q.clo)}</span>
               <span class="badge badge-id">Câu #${q.id}</span>
             </div>
             <button class="star-btn ${isStarred ? "active" : ""}" data-bank-star="${q.id}">
@@ -1520,7 +1906,16 @@
 
   // ==================== EVENT LISTENERS ====================
   function bindEvents() {
-    document.getElementById("brandHome").addEventListener("click", () => switchView("home"));
+    document.getElementById("brandHome").addEventListener("click", () => {
+      switchView("home");
+      brandClickCount++;
+      if (brandClickCount === 5) {
+        brandClickCount = 0;
+        openAdminLoginModal();
+      }
+      setTimeout(() => { brandClickCount = 0; }, 2200);
+    });
+
     document.querySelectorAll(".tab-btn").forEach((btn) => {
       btn.addEventListener("click", () => switchView(btn.dataset.view));
     });
@@ -1531,7 +1926,7 @@
       applyTheme();
     });
 
-    // Header user & Auth modal
+    // User Auth Modal
     document.getElementById("headerUserBtn").addEventListener("click", () => openAuthModal("register"));
     document.getElementById("btnCloseAuthModal").addEventListener("click", closeAuthModal);
     document.getElementById("authModal").addEventListener("click", (e) => {
@@ -1543,6 +1938,182 @@
     document.getElementById("authForm").addEventListener("submit", handleAuthSubmit);
     document.getElementById("profileForm").addEventListener("submit", handleProfileUpdate);
     document.getElementById("btnLogout").addEventListener("click", handleLogout);
+
+    // Admin Login & Panel Events
+    document.getElementById("btnOpenAdmin").addEventListener("click", openAdminLoginModal);
+    document.getElementById("btnCloseAdminLogin").addEventListener("click", closeAdminLoginModal);
+    document.getElementById("adminLoginModal").addEventListener("click", (e) => {
+      if (e.target.id === "adminLoginModal") closeAdminLoginModal();
+    });
+    document.getElementById("adminLoginForm").addEventListener("submit", handleAdminLoginSubmit);
+    document.getElementById("btnAdminRefresh").addEventListener("click", loadAdminDashboard);
+    document.getElementById("btnAdminLogout").addEventListener("click", handleAdminLogout);
+
+    document.querySelectorAll(".adm-subtab").forEach((tab) => {
+      tab.addEventListener("click", () => {
+        document.querySelectorAll(".adm-subtab").forEach((t) => t.classList.toggle("active", t === tab));
+        const pane = tab.dataset.admPane;
+        ["users", "broadcast", "questions"].forEach((p) => {
+          document.getElementById(`adm-pane-${p}`).style.display = p === pane ? "block" : "none";
+        });
+      });
+    });
+
+    document.getElementById("admUserSearch").addEventListener("input", renderAdminUsersTable);
+    document.getElementById("btnAdminResetSeason").addEventListener("click", async () => {
+      if (!confirm("⚠️ CẢNH BÁO TỐI CAO: Bạn có chắc muốn RESET MÙA GIẢI — đưa toàn bộ người chơi về 0 RP (clone 1) không?")) return;
+      const res = await apiAdminCall({ action: "reset_season" });
+      if (res.ok) {
+        syncAdminState(res);
+        alert("✅ Đã reset toàn bộ Bảng Xếp Hạng về 0 RP (clone 1)!");
+      } else {
+        alert(res.error || "Lỗi reset mùa giải.");
+      }
+    });
+
+    document.getElementById("admUsersTableWrap").addEventListener("click", async (e) => {
+      const editBtn = e.target.closest("[data-adm-edit]");
+      if (editBtn) {
+        openAdminEditUserModal(editBtn.dataset.admEdit);
+        return;
+      }
+      const buffBtn = e.target.closest("[data-adm-buff]");
+      if (buffBtn) {
+        const res = await apiAdminCall({
+          action: "update_user",
+          username: buffBtn.dataset.admBuff,
+          rp: 1500,
+          title: "👑 Con Ông Cháu Cha"
+        });
+        if (res.ok) syncAdminState(res);
+        return;
+      }
+      const nerfBtn = e.target.closest("[data-adm-nerf]");
+      if (nerfBtn) {
+        const res = await apiAdminCall({
+          action: "update_user",
+          username: nerfBtn.dataset.admNerf,
+          rp: 0,
+          avatar: "🤡",
+          title: "🤡 Chúa Hề Đáy Xã Hội"
+        });
+        if (res.ok) syncAdminState(res);
+      }
+    });
+
+    document.getElementById("btnCloseAdmUserModal").addEventListener("click", closeAdminEditUserModal);
+    document.getElementById("adminUserModal").addEventListener("click", (e) => {
+      if (e.target.id === "adminUserModal") closeAdminEditUserModal();
+    });
+    document.getElementById("admTitlePresets").addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-tpreset]");
+      if (btn) document.getElementById("admTargetTitle").value = btn.dataset.tpreset;
+    });
+    document.getElementById("admEditUserForm").addEventListener("submit", handleAdminEditUserSubmit);
+    document.getElementById("btnAdmDeleteUser").addEventListener("click", async () => {
+      const uname = document.getElementById("admTargetUsername").value;
+      if (!confirm(`Xóa vĩnh viễn tài khoản @${uname} khỏi hệ thống?`)) return;
+      const res = await apiAdminCall({ action: "delete_user", username: uname });
+      if (res.ok) {
+        closeAdminEditUserModal();
+        syncAdminState(res);
+      }
+    });
+
+    // Loa Phường events
+    document.getElementById("admBroadcastPresets").addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-bcast]");
+      if (btn) document.getElementById("admBroadcastText").value = btn.dataset.bcast;
+    });
+    document.getElementById("btnSaveBroadcast").addEventListener("click", async () => {
+      const text = document.getElementById("admBroadcastText").value.trim();
+      const style = document.getElementById("admBroadcastStyle").value;
+      const res = await apiAdminCall({ action: "set_broadcast", text, style });
+      if (res.ok) {
+        syncAdminState(res);
+        alert(text ? "📡 Đã phát Loa Phường toàn server!" : "🔇 Đã tắt Loa Phường!");
+      }
+    });
+    document.getElementById("btnClearBroadcast").addEventListener("click", async () => {
+      document.getElementById("admBroadcastText").value = "";
+      const res = await apiAdminCall({ action: "set_broadcast", text: "" });
+      if (res.ok) syncAdminState(res);
+    });
+
+    // Admin Questions events
+    document.getElementById("admCustomQForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const res = await apiAdminCall({
+        action: "save_custom_q",
+        clo: document.getElementById("admCustomClo").value.trim(),
+        group: document.getElementById("admCustomGroup").value,
+        q: document.getElementById("admCustomQText").value.trim(),
+        options: [
+          document.getElementById("admCustomOpt0").value.trim(),
+          document.getElementById("admCustomOpt1").value.trim(),
+          document.getElementById("admCustomOpt2").value.trim(),
+          document.getElementById("admCustomOpt3").value.trim()
+        ],
+        answer: Number(document.getElementById("admCustomAns").value),
+        includeInRank: document.getElementById("admCustomInRank").checked
+      });
+      if (res.ok) {
+        document.getElementById("admCustomQText").value = "";
+        ["0", "1", "2", "3"].forEach((i) => {
+          document.getElementById(`admCustomOpt${i}`).value = "";
+        });
+        syncAdminState(res);
+        alert("✅ Đã thêm câu hỏi mới lên Server!");
+      } else {
+        alert(res.error || "Không thể lưu câu hỏi.");
+      }
+    });
+
+    document.getElementById("admCustomList").addEventListener("click", async (e) => {
+      const btn = e.target.closest("[data-del-customq]");
+      if (!btn) return;
+      if (!confirm("Xóa câu hỏi tùy chỉnh này?")) return;
+      const res = await apiAdminCall({ action: "delete_custom_q", id: Number(btn.dataset.delCustomq) });
+      if (res.ok) syncAdminState(res);
+    });
+
+    document.getElementById("btnLoadOrigQ").addEventListener("click", () => {
+      loadOrigQuestionIntoForm(Number(document.getElementById("admEditQId").value));
+    });
+
+    document.getElementById("admOverrideForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const qId = Number(document.getElementById("admEditQId").value);
+      const res = await apiAdminCall({
+        action: "save_q_override",
+        id: qId,
+        q: document.getElementById("admEditQText").value.trim(),
+        options: [
+          document.getElementById("admEditOpt0").value.trim(),
+          document.getElementById("admEditOpt1").value.trim(),
+          document.getElementById("admEditOpt2").value.trim(),
+          document.getElementById("admEditOpt3").value.trim()
+        ],
+        answer: Number(document.getElementById("admEditAns").value),
+        note: document.getElementById("admEditNote").value.trim()
+      });
+      if (res.ok) {
+        syncAdminState(res);
+        alert(`✅ Đã cập nhật câu #${qId} cho toàn server!`);
+      } else {
+        alert(res.error || "Lỗi cập nhật câu hỏi.");
+      }
+    });
+
+    document.getElementById("btnResetOrigQ").addEventListener("click", async () => {
+      const qId = Number(document.getElementById("admEditQId").value);
+      const res = await apiAdminCall({ action: "save_q_override", id: qId, reset: true });
+      if (res.ok) {
+        syncAdminState(res);
+        loadOrigQuestionIntoForm(qId);
+        alert(`↩️ Đã khôi phục câu #${qId} về bản gốc PDF!`);
+      }
+    });
 
     // Home buttons
     document.getElementById("btnQuickPractice").addEventListener("click", () => startPractice("ALL"));
@@ -1681,11 +2252,19 @@
       }
     });
 
-    // Keyboard shortcuts (Practice, Exam, AND Ranked Match!)
+    // Keyboard shortcuts
     document.addEventListener("keydown", (e) => {
       if (["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName)) return;
-      if (document.getElementById("authModal").style.display !== "none") {
-        if (e.key === "Escape") closeAuthModal();
+      const anyModalOpen =
+        document.getElementById("authModal").style.display !== "none" ||
+        document.getElementById("adminLoginModal").style.display !== "none" ||
+        document.getElementById("adminUserModal").style.display !== "none";
+      if (anyModalOpen) {
+        if (e.key === "Escape") {
+          closeAuthModal();
+          closeAdminLoginModal();
+          closeAdminEditUserModal();
+        }
         return;
       }
 
@@ -1742,4 +2321,6 @@
   populateSelectFilters();
   bindEvents();
   renderHome();
+  // Sync global broadcast & custom questions silently on page load
+  refreshLeaderboard();
 })();

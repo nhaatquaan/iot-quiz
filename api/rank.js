@@ -1,10 +1,9 @@
 const crypto = require("crypto");
 
-// Chuỗi đáp án chuẩn của 240 câu hỏi (chỉ số 0=A, 1=B, 2=C, 3=D cho câu 1..240)
+// Chuỗi đáp án chuẩn của 240 câu hỏi gốc (chỉ số 0=A, 1=B, 2=C, 3=D cho câu 1..240)
 const ANSWER_KEY =
   "122101312012122212122222111112211112023112111111120121231222321112311210211211112123121121121211112212221212111111012111121111210111121111101101111210101101110101101111111011111101111110111011102102021211110211121112121112200111110112111011";
 
-// Phân nhóm câu hỏi theo 5 chương CLO để bốc đề cân đối 15 câu (mỗi chương 3 câu)
 const CLO_RANGES = [
   [1, 50],
   [51, 98],
@@ -136,6 +135,9 @@ function toPublicProfile(u) {
     username: u.username,
     displayName: u.displayName,
     avatar: u.avatar || "🍈",
+    title: u.title || "",
+    banned: Boolean(u.banned),
+    banReason: u.banReason || "",
     rp: u.rp || 0,
     matches: u.matches || 0,
     totalCorrect: u.totalCorrect || 0,
@@ -146,18 +148,27 @@ function toPublicProfile(u) {
   };
 }
 
-async function fetchLeaderboard(cfg) {
-  const raw = await redisCommand(cfg, ["HGETALL", "iot:profiles"]);
-  if (!Array.isArray(raw) || raw.length === 0) return [];
-
-  const list = [];
-  for (let i = 0; i < raw.length; i += 2) {
+function parseRedisHash(rawArr) {
+  const out = {};
+  if (!Array.isArray(rawArr)) return out;
+  for (let i = 0; i < rawArr.length; i += 2) {
     try {
-      const prof = JSON.parse(raw[i + 1]);
-      if (prof && prof.username) list.push(prof);
+      out[rawArr[i]] = JSON.parse(rawArr[i + 1]);
     } catch {
-      // skip malformed entry
+      out[rawArr[i]] = rawArr[i + 1];
     }
+  }
+  return out;
+}
+
+function sortProfilesToLeaderboard(rawArr) {
+  if (!Array.isArray(rawArr) || rawArr.length === 0) return [];
+  const list = [];
+  for (let i = 0; i < rawArr.length; i += 2) {
+    try {
+      const prof = JSON.parse(rawArr[i + 1]);
+      if (prof && prof.username) list.push(prof);
+    } catch {}
   }
 
   list.sort((a, b) => {
@@ -172,20 +183,64 @@ async function fetchLeaderboard(cfg) {
   }));
 }
 
-function pickBalanced15Questions() {
+async function fetchLeaderboard(cfg) {
+  const raw = await redisCommand(cfg, ["HGETALL", "iot:profiles"]);
+  return sortProfilesToLeaderboard(raw);
+}
+
+async function fetchPublicState(cfg) {
+  const pipeRes = await redisPipeline(cfg, [
+    ["HGETALL", "iot:profiles"],
+    ["GET", "iot:broadcast"],
+    ["HGETALL", "iot:q_overrides"],
+    ["HGETALL", "iot:q_custom"]
+  ]);
+
+  const leaderboard = sortProfilesToLeaderboard(pipeRes[0]?.result);
+  let broadcast = null;
+  if (pipeRes[1]?.result) {
+    try {
+      broadcast = JSON.parse(pipeRes[1].result);
+    } catch {}
+  }
+  const overrides = parseRedisHash(pipeRes[2]?.result);
+  const customMap = parseRedisHash(pipeRes[3]?.result);
+  const customQuestions = Object.values(customMap)
+    .filter((q) => q && q.id)
+    .sort((a, b) => a.id - b.id);
+
+  return { leaderboard, broadcast, overrides, customQuestions };
+}
+
+function shuffleInPlace(arr) {
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
+function pickBalanced15Questions(customQuestions = []) {
+  const rankableCustom = customQuestions
+    .filter((q) => q && q.includeInRank !== false && Number.isInteger(q.id))
+    .map((q) => q.id);
+  shuffleInPlace(rankableCustom);
+
+  // Nếu Admin có thêm câu hỏi mới/troll, bốc tối đa 3 câu của Admin trộn vào trận!
+  const chosenCustom = rankableCustom.slice(0, 3);
+
   const picked = [];
   for (const [minId, maxId] of CLO_RANGES) {
     const pool = [];
     for (let id = minId; id <= maxId; id++) pool.push(id);
-    for (let i = pool.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [pool[i], pool[j]] = [pool[j], pool[i]];
-    }
+    shuffleInPlace(pool);
     picked.push(...pool.slice(0, 3));
   }
-  for (let i = picked.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [picked[i], picked[j]] = [picked[j], picked[i]];
+
+  shuffleInPlace(picked);
+  if (chosenCustom.length > 0) {
+    picked.splice(0, chosenCustom.length, ...chosenCustom);
+    shuffleInPlace(picked);
   }
   return picked;
 }
@@ -220,14 +275,17 @@ module.exports = async function handler(req, res) {
 
   try {
     if (req.method === "GET") {
-      const leaderboard = await fetchLeaderboard(cfg);
+      const pubState = await fetchPublicState(cfg);
       const me = authPayload
-        ? leaderboard.find((p) => p.username === authPayload.u) || null
+        ? pubState.leaderboard.find((p) => p.username === authPayload.u) || null
         : null;
       return res.status(200).json({
         ok: true,
         configured: true,
-        leaderboard: leaderboard.slice(0, 100),
+        leaderboard: pubState.leaderboard.slice(0, 100),
+        broadcast: pubState.broadcast,
+        overrides: pubState.overrides,
+        customQuestions: pubState.customQuestions,
         me
       });
     }
@@ -279,6 +337,9 @@ module.exports = async function handler(req, res) {
         username,
         displayName,
         avatar,
+        title: "",
+        banned: false,
+        banReason: "",
         salt,
         passHash,
         rp: 0,
@@ -397,7 +458,27 @@ module.exports = async function handler(req, res) {
 
     // 4. START RANKED MATCH
     if (action === "start_match") {
-      const questionIds = pickBalanced15Questions();
+      const pipeRes = await redisPipeline(cfg, [
+        ["GET", `iot:user:${authPayload.u}`],
+        ["HGETALL", "iot:q_custom"]
+      ]);
+
+      const rawUser = pipeRes[0]?.result;
+      if (!rawUser) {
+        return res.status(404).json({ ok: false, error: "Tài khoản không tồn tại." });
+      }
+      const userObj = JSON.parse(rawUser);
+      if (userObj.banned) {
+        return res.status(403).json({
+          ok: false,
+          error: `⛓️ TÒA ÁN ĐẤU TRƯỜNG: Bạn đã bị Admin giam vào ngục không cho Đấu Rank!\nLý do: "${userObj.banReason || "Vi phạm thiên quy"}"`
+        });
+      }
+
+      const customMap = parseRedisHash(pipeRes[1]?.result);
+      const customQuestions = Object.values(customMap).filter((q) => q && q.id);
+
+      const questionIds = pickBalanced15Questions(customQuestions);
       const nonce = crypto.randomBytes(12).toString("hex");
       const matchToken = signToken(
         {
@@ -412,6 +493,7 @@ module.exports = async function handler(req, res) {
       return res.status(200).json({
         ok: true,
         questionIds,
+        customQuestions,
         matchToken
       });
     }
@@ -433,7 +515,6 @@ module.exports = async function handler(req, res) {
         });
       }
 
-      // Chống nộp lặp cùng 1 trận (anti-replay)
       const firstSet = await redisCommand(cfg, [
         "SET",
         `iot:used_match:${matchData.nonce}`,
@@ -449,11 +530,26 @@ module.exports = async function handler(req, res) {
         });
       }
 
-      const rawUser = await redisCommand(cfg, ["GET", `iot:user:${authPayload.u}`]);
+      const pipeRes = await redisPipeline(cfg, [
+        ["GET", `iot:user:${authPayload.u}`],
+        ["HGETALL", "iot:q_overrides"],
+        ["HGETALL", "iot:q_custom"]
+      ]);
+
+      const rawUser = pipeRes[0]?.result;
       if (!rawUser) {
         return res.status(404).json({ ok: false, error: "Không tìm thấy người chơi." });
       }
       const userObj = JSON.parse(rawUser);
+      if (userObj.banned) {
+        return res.status(403).json({
+          ok: false,
+          error: `⛓️ Tài khoản của bạn đang bị Admin tạm giam: ${userObj.banReason || "Vi phạm thiên quy"}`
+        });
+      }
+
+      const overrides = parseRedisHash(pipeRes[1]?.result);
+      const customMap = parseRedisHash(pipeRes[2]?.result);
 
       const submittedMap = new Map();
       if (Array.isArray(body.answers)) {
@@ -474,7 +570,13 @@ module.exports = async function handler(req, res) {
       let speedBonusTotal = 0;
 
       for (const qId of matchData.q) {
-        const expectedAns = Number(ANSWER_KEY[qId - 1]);
+        let expectedAns = Number(ANSWER_KEY[qId - 1]);
+        if (overrides[String(qId)] && typeof overrides[String(qId)].answer === "number") {
+          expectedAns = overrides[String(qId)].answer;
+        } else if (customMap[String(qId)] && typeof customMap[String(qId)].answer === "number") {
+          expectedAns = customMap[String(qId)].answer;
+        }
+
         const sub = submittedMap.get(qId) || { choice: -1, timeMs: 20000 };
         if (sub.choice === expectedAns) {
           correctCount++;
